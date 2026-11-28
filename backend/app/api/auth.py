@@ -624,8 +624,7 @@ async def register_email(
         "email": clean_email,
         "from_email": settings.EMAILS_FROM_EMAIL or settings.OFFICIAL_EMAIL,
         "message": f"Tasdiqlash kodi {clean_email} pochtasiga yuborildi. Kod 15 daqiqa amal qiladi.",
-        "email_delivered": True,
-        "debug_code": code if settings.DEBUG else None
+        "email_delivered": True
     }
 
 

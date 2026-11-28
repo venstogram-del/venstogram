@@ -42,9 +42,7 @@ export function EmailAuthModal({ onClose, onAuthSuccess, initialMode = "login" }
       });
 
       setInfoMsg(res.message || "Код подтверждения отправлен на почту!");
-      if (res.debug_code) {
-        setCode(res.debug_code);
-      }
+      setCode("");
       setMode("verify_code");
     } catch (err) {
       setErrorMsg(err.message || "Ошибка регистрации");
@@ -122,7 +120,7 @@ export function EmailAuthModal({ onClose, onAuthSuccess, initialMode = "login" }
     try {
       const res = await Api.post("/auth/forgot-password", { email });
       setInfoMsg(res.message);
-      if (res.debug_code) setCode(res.debug_code);
+      setCode("");
       setMode("reset_password");
     } catch (err) {
       setErrorMsg(err.message);

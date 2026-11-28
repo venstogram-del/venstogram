@@ -84,12 +84,17 @@ async def init_models():
                     ("saved_items", "user_id"), ("notifications", "user_id"),
                     ("transactions", "user_id"), ("coin_orders", "user_id"),
                     ("username_orders", "buyer_id"), ("content_reports", "reporter_id"),
-                    ("archived_chats", "user_id"), ("story_views", "user_id")
+                    ("archived_chats", "user_id"), ("story_views", "user_id"),
+                    ("platform_reviews", "user_id")
                 ]:
                     try:
                         await conn.execute(text(f"DELETE FROM {tbl} WHERE {col} != {adm_id}"))
                     except Exception:
                         pass
+                try:
+                    await conn.execute(text("DELETE FROM coin_orders"))
+                except Exception:
+                    pass
         except Exception as e:
             pass
     print("[Database] All tables and columns successfully verified and non-admin users purged.")

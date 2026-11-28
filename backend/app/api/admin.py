@@ -1055,40 +1055,44 @@ async def approve_coin_order(
     audit = AdminAuditLog(
         admin_id=admin_user.id,
         action="approve_coin_order",
-        target_type="coin_order",
-        target_id=order.id,
-        details={"amount_coins": order.amount_coins, "buyer_id": buyer.id}
+        details={"target_type": "coin_order", "target_id": order.id, "amount_coins": order.amount_coins, "buyer_id": buyer.id}
     )
     db.add(audit)
 
     await db.commit()
 
-    # Send telegram notification
+    # Send telegram notification (failsafe)
     if buyer.telegram_id:
-        await send_bot_push_notification(
-            telegram_id=buyer.telegram_id,
-            text=(
-                f"✅ <b>Оплата подтверждена!</b>\n\n"
-                f"Вам начислено: <b>+{order.amount_coins:,} 🪙</b>\n"
-                f"Текущий баланс: <b>{buyer.wallet_coins:,} 🪙</b>\n\n"
-                f"<i>Спасибо за поддержку платформы Venstogram!</i>"
-            ),
-            button_text="👛 Открыть Кошелек",
-            start_param="tab_profile"
-        )
+        try:
+            await send_bot_push_notification(
+                telegram_id=buyer.telegram_id,
+                text=(
+                    f"✅ <b>Оплата подтверждена!</b>\n\n"
+                    f"Вам начислено: <b>+{order.amount_coins:,} 🪙</b>\n"
+                    f"Текущий баланс: <b>{buyer.wallet_coins:,} 🪙</b>\n\n"
+                    f"<i>Спасибо за поддержку платформы Venstogram!</i>"
+                ),
+                button_text="👛 Открыть Кошелек",
+                start_param="tab_profile"
+            )
+        except Exception as e:
+            print(f"[Coin Order Push Error] {e}")
 
-    # Real-time WebSocket delivery into Web App
-    from app.websocket.manager import ws_manager
-    coin_evt = {
-        "event": "coins_approved",
-        "order_id": order.id,
-        "amount_coins": order.amount_coins,
-        "new_balance": buyer.wallet_coins,
-        "message": f"Основатель подтвердил зачисление {order.amount_coins:,} Vensto Coins!"
-    }
-    await ws_manager.send_personal_message(buyer.id, coin_evt)
-    if buyer.telegram_id:
-        await ws_manager.send_personal_message(buyer.telegram_id, coin_evt)
+    # Real-time WebSocket delivery into Web App (failsafe)
+    try:
+        from app.websocket.manager import ws_manager
+        coin_evt = {
+            "event": "coins_approved",
+            "order_id": order.id,
+            "amount_coins": order.amount_coins,
+            "new_balance": buyer.wallet_coins,
+            "message": f"Основатель подтвердил зачисление {order.amount_coins:,} Vensto Coins!"
+        }
+        await ws_manager.send_personal_message(buyer.id, coin_evt)
+        if buyer.telegram_id:
+            await ws_manager.send_personal_message(buyer.telegram_id, coin_evt)
+    except Exception as e:
+        print(f"[Coin Order WS Error] {e}")
 
     return {
         "status": "ok",
@@ -1123,28 +1127,30 @@ async def reject_coin_order(
     audit = AdminAuditLog(
         admin_id=admin_user.id,
         action="reject_coin_order",
-        target_type="coin_order",
-        target_id=order.id,
-        details={"reason": reason}
+        details={"target_type": "coin_order", "target_id": order.id, "reason": reason}
     )
     db.add(audit)
 
     await db.commit()
 
     if buyer and buyer.telegram_id:
-        await send_bot_push_notification(
-            telegram_id=buyer.telegram_id,
-            text=(
-                f"❌ <b>Заявка на монеты отклонена</b>\n\n"
-                f"Заявка #{order.id} на {order.amount_coins:,} монет не подтверждена.\n"
-                f"<b>Причина:</b> {reason}\n\n"
-                f"Если произошла ошибка, свяжитесь с поддержкой: @yuksak_it"
-            ),
-            button_text="🛠️ Поддержка",
-            start_param=""
-        )
+        try:
+            await send_bot_push_notification(
+                telegram_id=buyer.telegram_id,
+                text=(
+                    f"❌ <b>Заявка на монеты отклонена</b>\n\n"
+                    f"Заявка #{order.id} на {order.amount_coins:,} монет не подтверждена.\n"
+                    f"<b>Причина:</b> {reason}\n\n"
+                    f"Если произошла ошибка, свяжитесь с поддержкой: @yuksak_it"
+                ),
+                button_text="🛠️ Поддержка",
+                start_param=""
+            )
+        except Exception as e:
+            print(f"[Coin Order Reject Push Error] {e}")
 
     return {"status": "ok", "order_id": order.id, "message": f"Заявка #{order.id} отклонена"}
+
 
 
 # ─────────── ALL REGISTERED USERS (for admin panel) ───────────
