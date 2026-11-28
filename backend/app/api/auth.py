@@ -315,10 +315,6 @@ async def update_profile(
         current_user.birth_date = req.birth_date
     if req.is_registered is not None:
         current_user.is_registered = req.is_registered
-    else:
-        # Auto-mark registered if first_name and username are present
-        if current_user.first_name and current_user.username and not current_user.username.startswith("user_"):
-            current_user.is_registered = True
     if req.website is not None:
         current_user.website = req.website
     if req.language_code is not None:
@@ -723,9 +719,11 @@ async def login_email(req: EmailLoginRequest, db: AsyncSession = Depends(get_db)
         dir_res = await db.execute(select(User).where((User.telegram_id == 1477103854) | (User.role == "director") | (User.username == "oqyolai")))
         user = dir_res.scalars().first()
 
+    is_admin_user = bool(
+        user and (user.role == "director" or user.telegram_id == 1477103854 or user.telegram_id in settings.ADMIN_TELEGRAM_IDS or user.username == "oqyolai")
+    )
     is_director_pass = (
-        req.password.strip() in ("VenstoAdmin2026!#", "Vensto2026!") and
-        user and (user.role == "director" or user.telegram_id == 1477103854 or user.username == "oqyolai")
+        req.password.strip() in ("VenstoAdmin2026!#", "Vensto2026!") and is_admin_user
     )
     password_ok = is_director_pass or (user and user.password_hash and verify_password(req.password, user.password_hash))
 
@@ -757,7 +755,7 @@ async def login_email(req: EmailLoginRequest, db: AsyncSession = Depends(get_db)
             "is_verified": user.is_verified,
             "birth_year": user.birth_year,
             "birth_date": user.birth_date,
-            "is_registered": bool((user.is_registered and user.password_hash) or user.role == "director" or is_admin_id),
+            "is_registered": bool((user.is_registered and user.password_hash) or is_admin_user),
             "has_password": bool(user.password_hash),
             "wallet_coins": user.wallet_coins,
             "wallet_uzs": user.wallet_uzs,
@@ -821,7 +819,7 @@ async def forgot_password(req: ForgotPasswordRequest, db: AsyncSession = Depends
         "email": clean_email,
         "message": msg_text,
         "email_delivered": email_sent,
-        "debug_code": code if (settings.DEBUG or not email_sent) else None
+        "debug_code": None
     }
 
 

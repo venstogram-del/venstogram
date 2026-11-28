@@ -206,11 +206,11 @@ export function App() {
         setUser(null);
         setIsRegistered(false);
         setEmailAuthMode("login");
-        setEmailAuthOpen(true);
+        setLoading(false);
         return;
       }
 
-      // 0.1 Instant offline/cached user restoration with account-switch check
+      // Check account switch
       const cachedUserStr = safeGetItem("vensto_cached_user");
       let cachedUser = null;
       if (cachedUserStr) {
@@ -229,17 +229,9 @@ export function App() {
         cachedUser = null;
       }
 
-      if (cachedUser && cachedUser.id) {
-        if (Number(cachedUser.telegram_id) !== 1477103854 && cachedUser.role === "director") {
-          cachedUser.role = "user";
-        }
-        activeSessionUser = cachedUser;
-        setUser(cachedUser);
-      }
-
       // 1. Check saved session JWT token from localStorage
       const savedToken = safeGetItem("vensto_token");
-      if (savedToken && !activeSessionUser) {
+      if (savedToken) {
         try {
           Api.setToken(savedToken);
           const me = await Api.get("/auth/me");
@@ -256,8 +248,6 @@ export function App() {
                 me.role = "user";
               }
               activeSessionUser = me;
-              safeSetItem("vensto_cached_user", JSON.stringify(me));
-              setUser(me);
               try {
                 if (!window.__vensto_socket) {
                   new RealtimeSocket(savedToken);
@@ -273,71 +263,65 @@ export function App() {
             safeRemoveItem("vensto_cached_user");
             Api.setToken("");
             activeSessionUser = null;
-          } else {
-            console.warn("[Server network error or cold start, preserving existing session]", meErr);
           }
         }
       }
 
       // 2. Try Telegram WebApp initData HMAC authentication if no active user session
-      if (!activeSessionUser) {
-        if (initData) {
-          for (let attempt = 0; attempt < 3; attempt++) {
-            try {
-              const authResult = await Api.post("/auth/telegram", { init_data: initData });
-              if (authResult && authResult.user) {
-                const authedUser = authResult.user;
-                if (Number(authedUser.telegram_id) !== 1477103854 && authedUser.role === "director") {
-                  authedUser.role = "user";
+      if (!activeSessionUser && initData) {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const authResult = await Api.post("/auth/telegram", { init_data: initData });
+            if (authResult && authResult.user) {
+              const authedUser = authResult.user;
+              if (Number(authedUser.telegram_id) !== 1477103854 && authedUser.role === "director") {
+                authedUser.role = "user";
+              }
+              Api.setToken(authResult.access_token);
+              safeSetItem("vensto_token", authResult.access_token);
+              activeSessionUser = authedUser;
+              try {
+                if (!window.__vensto_socket) {
+                  new RealtimeSocket(authResult.access_token);
                 }
-                Api.setToken(authResult.access_token);
-                safeSetItem("vensto_token", authResult.access_token);
-                safeSetItem("vensto_cached_user", JSON.stringify(authedUser));
-                activeSessionUser = authedUser;
-                setUser(authedUser);
-                try {
-                  if (!window.__vensto_socket) {
-                    new RealtimeSocket(authResult.access_token);
-                  }
-                } catch (wsErr) {}
-                break;
-              }
-            } catch (e) {
-              console.warn(`Telegram auth attempt ${attempt + 1} failed:`, e);
-              if (attempt < 2) {
-                await new Promise((r) => setTimeout(r, 1200));
-              }
+              } catch (wsErr) {}
+              break;
+            }
+          } catch (e) {
+            console.warn(`Telegram auth attempt ${attempt + 1} failed:`, e);
+            if (attempt < 2) {
+              await new Promise((r) => setTimeout(r, 1000));
             }
           }
         }
       }
 
-      // 3. Handle registration resolution
+      // 3. Strict Registration & Password verification
       if (activeSessionUser) {
         if (Number(activeSessionUser.telegram_id) !== 1477103854 && activeSessionUser.role === "director") {
           activeSessionUser.role = "user";
         }
         setUser(activeSessionUser);
-        const isDirector = Number(activeSessionUser.telegram_id) === 1477103854;
-        const resolvedUserId = activeSessionUser.id || 1;
-        const hasCreated = safeGetItem(`vensto_account_created_${resolvedUserId}`) === "true";
-        const hasPass = Boolean(activeSessionUser.has_password || safeGetItem(`vensto_has_pass_${resolvedUserId}`) === "true");
-        const registered = isDirector || (hasCreated && hasPass) || (Boolean(activeSessionUser.is_registered) && hasPass);
 
-        if (registered) {
+        const isDirector = Number(activeSessionUser.telegram_id) === 1477103854;
+        // User must be Director OR have server-confirmed registration AND a password
+        const isFullyRegistered = isDirector || (Boolean(activeSessionUser.is_registered) && Boolean(activeSessionUser.has_password));
+
+        if (isFullyRegistered) {
           safeSetItem("vensto_cached_user", JSON.stringify(activeSessionUser));
-          safeSetItem(`vensto_account_created_${resolvedUserId}`, "true");
+          safeSetItem(`vensto_account_created_${activeSessionUser.id || 1}`, "true");
+          safeSetItem(`vensto_has_pass_${activeSessionUser.id || 1}`, "true");
           setIsRegistered(true);
         } else {
+          // Strictly force RegistrationModal
+          safeRemoveItem("vensto_cached_user");
           setIsRegistered(false);
           setEmailAuthMode("register");
-          setEmailAuthOpen(true);
         }
       } else {
         setUser(null);
         setIsRegistered(false);
         setEmailAuthMode("register");
-        setEmailAuthOpen(true);
       }
 
       // Check deep link parameters
@@ -486,18 +470,22 @@ export function App() {
   // Mandatory initial registration and account creation view
   if (!isRegistered) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center">
-        <EmailAuthModal
+      <div className="min-h-screen bg-slate-100 flex flex-col justify-center">
+        <RegistrationModal
+          user={user}
+          lang={lang}
           initialMode={emailAuthMode || "register"}
-          onClose={() => {}}
-          onAuthSuccess={(u) => {
-            setUser(u);
+          onLanguageChange={handleLanguageChange}
+          onOpenEmailAuth={(mode = "login") => {
+            setEmailAuthMode(mode);
+          }}
+          onComplete={(updatedUser) => {
+            setUser(updatedUser);
             setIsRegistered(true);
             safeRemoveItem("vensto_logged_out");
-            safeSetItem(`vensto_account_created_${u?.id || 1}`, "true");
-            safeSetItem(`vensto_has_pass_${u?.id || 1}`, "true");
-            safeSetItem("vensto_cached_user", JSON.stringify(u));
-            setEmailAuthOpen(false);
+            safeSetItem(`vensto_account_created_${updatedUser?.id || 1}`, "true");
+            safeSetItem(`vensto_has_pass_${updatedUser?.id || 1}`, "true");
+            safeSetItem("vensto_cached_user", JSON.stringify(updatedUser));
             loadAllContent();
           }}
         />
@@ -821,13 +809,19 @@ export function App() {
 
       {/* Email Login & Password Recovery Modal */}
       {emailAuthOpen && (
-        <EmailAuthModal
-          initialMode={emailAuthMode}
+        <RegistrationModal
+          user={user}
+          lang={lang}
+          initialMode={emailAuthMode || "login"}
+          onLanguageChange={handleLanguageChange}
+          onOpenEmailAuth={(mode = "login") => setEmailAuthMode(mode)}
           onClose={() => setEmailAuthOpen(false)}
-          onAuthSuccess={(u) => {
+          onComplete={(u) => {
             setUser(u);
             setIsRegistered(true);
+            safeRemoveItem("vensto_logged_out");
             safeSetItem(`vensto_account_created_${u?.id || 1}`, "true");
+            safeSetItem(`vensto_has_pass_${u?.id || 1}`, "true");
             safeSetItem("vensto_cached_user", JSON.stringify(u));
             setEmailAuthOpen(false);
             loadAllContent();

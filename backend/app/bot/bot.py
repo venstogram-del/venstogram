@@ -141,8 +141,8 @@ async def _process_user_start(tg_id: int, username: Optional[str], first_name: s
                         wallet_coins=100000 if is_admin else 0,
                         referred_by_id=referrer_user.id if referrer_user and referrer_user.telegram_id != tg_id else None,
                         referral_code=f"ref_{tg_id}",
-                        is_registered=True,
-                        is_email_verified=True
+                        is_registered=True if is_admin else False,
+                        is_email_verified=True if is_admin else False
                     )
                     session.add(user)
                     try:
@@ -152,8 +152,9 @@ async def _process_user_start(tg_id: int, username: Optional[str], first_name: s
                         await session.rollback()
                 else:
                     _known_telegram_ids.add(tg_id)
-                    user.is_registered = True
-                    user.is_email_verified = True
+                    if is_admin:
+                        user.is_registered = True
+                        user.is_email_verified = True
                     if referrer_user and not user.referred_by_id and referrer_user.id != user.id and referrer_user.telegram_id != tg_id:
                         user.referred_by_id = referrer_user.id
                         try:

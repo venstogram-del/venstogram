@@ -99,7 +99,7 @@ const regTexts = {
   }
 };
 
-export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "uz_latn", onLanguageChange }) {
+export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "uz_latn", onLanguageChange, initialMode = "register", onClose }) {
   const [currentLang, setCurrentLang] = useState(lang || "uz_latn");
   const tr = regTexts[currentLang] || regTexts.uz_latn;
 
@@ -114,7 +114,13 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
   const [codeTimer, setCodeTimer] = useState(0);
 
   // Login & Recovery state
-  const [viewMode, setViewMode] = useState("register"); // 'register', 'login', 'forgot', 'reset'
+  const [viewMode, setViewMode] = useState(initialMode || "register"); // 'register', 'login', 'forgot', 'reset'
+
+  useEffect(() => {
+    if (initialMode) {
+      setViewMode(initialMode);
+    }
+  }, [initialMode]);
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loggingIn, setLoggingIn] = useState(false);
@@ -163,9 +169,7 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
       });
       setCodeSent(true);
       setCodeTimer(60);
-      if (res.debug_code) {
-        setEmailCode(res.debug_code);
-      }
+      setEmailCode("");
       triggerHaptic("success");
     } catch (e) {
       setErrorMsg(e.message || "Email error");
@@ -178,14 +182,14 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");
-    const cleanMail = (loginEmail || email).trim().toLowerCase();
-    if (!cleanMail || !cleanMail.includes("@")) {
-      setErrorMsg("Укажите корректный адрес электронной почты");
+    const cleanLogin = (loginEmail || email).trim().toLowerCase();
+    if (!cleanLogin || cleanLogin.length < 3) {
+      setErrorMsg(currentLang === "uz_latn" ? "Login (@username) yoki Emailni kiriting" : "Укажите ваш логин (@username) или Email");
       triggerHaptic("error");
       return;
     }
     if (!loginPassword) {
-      setErrorMsg("Введите пароль");
+      setErrorMsg(currentLang === "uz_latn" ? "Parolni kiriting" : "Введите пароль");
       triggerHaptic("error");
       return;
     }
@@ -194,7 +198,7 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
     triggerHaptic("medium");
     try {
       const res = await Api.post("/auth/login-email", {
-        email: cleanMail,
+        email: cleanLogin,
         password: loginPassword
       });
       Api.setToken(res.access_token);
@@ -202,6 +206,7 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
       triggerHaptic("success");
       try {
         localStorage.setItem(`vensto_account_created_${res.user?.id || 1}`, "true");
+        localStorage.setItem(`vensto_has_pass_${res.user?.id || 1}`, "true");
         localStorage.setItem("vensto_lang", currentLang);
         if (res.user) {
           localStorage.setItem("vensto_cached_user", JSON.stringify(res.user));
@@ -209,7 +214,7 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
       } catch (e) {}
       if (onComplete) onComplete(res.user);
     } catch (err) {
-      setErrorMsg(err.message || "Неверный Email или пароль");
+      setErrorMsg(err.message || (currentLang === "uz_latn" ? "Login yoki parol noto'g'ri" : "Неверный логин или пароль"));
       triggerHaptic("error");
     } finally {
       setLoggingIn(false);
@@ -219,20 +224,20 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
   const handleForgotSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");
-    const cleanMail = (loginEmail || email).trim().toLowerCase();
-    if (!cleanMail || !cleanMail.includes("@")) {
-      setErrorMsg("Укажите ваш Email");
+    const cleanTarget = (loginEmail || email).trim().toLowerCase();
+    if (!cleanTarget || cleanTarget.length < 3) {
+      setErrorMsg(currentLang === "uz_latn" ? "Email yoki @username kiriting" : "Укажите ваш Email или @никнейм");
       return;
     }
     setLoggingIn(true);
     triggerHaptic("light");
     try {
-      const res = await Api.post("/auth/forgot-password", { email: cleanMail });
-      if (res.debug_code) setResetCode(res.debug_code);
+      const res = await Api.post("/auth/forgot-password", { email: cleanTarget });
       setViewMode("reset");
-      alert(res.message || "Код сброса отправлен на вашу почту!");
+      setResetCode("");
+      alert(res.message || (currentLang === "uz_latn" ? "Tiklash kodi pochtangizga yuborildi!" : "Код сброса отправлен на вашу почту!"));
     } catch (err) {
-      setErrorMsg(err.message || "Ошибка отправки кода сброса");
+      setErrorMsg(err.message || (currentLang === "uz_latn" ? "Kodni yuborishda xatolik" : "Ошибка отправки кода сброса"));
     } finally {
       setLoggingIn(false);
     }
@@ -241,29 +246,30 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
   const handleResetSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");
-    const cleanMail = (loginEmail || email).trim().toLowerCase();
+    const cleanTarget = (loginEmail || email).trim().toLowerCase();
     if (!resetCode.trim()) {
-      setErrorMsg("Введите 6-значный код из письма");
+      setErrorMsg(currentLang === "uz_latn" ? "Xatdagi 6 ta raqamni kiriting" : "Введите 6-значный код из письма");
       return;
     }
     if (!newResetPassword || newResetPassword.length < 4) {
-      setErrorMsg("Новый пароль должен содержать от 4 символов");
+      setErrorMsg(currentLang === "uz_latn" ? "Yangi parol kamida 4 belgidan iborat bo'lsin" : "Новый пароль должен содержать от 4 символов");
       return;
     }
     setLoggingIn(true);
     triggerHaptic("heavy");
     try {
       const res = await Api.post("/auth/reset-password", {
-        email: cleanMail,
+        email: cleanTarget,
         code: resetCode.trim(),
         new_password: newResetPassword.trim()
       });
       Api.setToken(res.access_token);
       SoundEngine.playFanfare();
       triggerHaptic("success");
-      alert("Пароль успешно обновлен! Добро пожаловать.");
+      alert(currentLang === "uz_latn" ? "Parol muvaffaqiyatli yangilandi!" : "Пароль успешно обновлен! Добро пожаловать.");
       try {
         localStorage.setItem(`vensto_account_created_${res.user?.id || 1}`, "true");
+        localStorage.setItem(`vensto_has_pass_${res.user?.id || 1}`, "true");
         localStorage.setItem("vensto_lang", currentLang);
         if (res.user) {
           localStorage.setItem("vensto_cached_user", JSON.stringify(res.user));
@@ -271,7 +277,7 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
       } catch (e) {}
       if (onComplete) onComplete(res.user);
     } catch (err) {
-      setErrorMsg(err.message || "Неверный код сброса");
+      setErrorMsg(err.message || (currentLang === "uz_latn" ? "Noto'g'ri tiklash kodi" : "Неверный код сброса"));
     } finally {
       setLoggingIn(false);
     }
@@ -345,6 +351,20 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
       return;
     }
 
+    const cleanPass = password.trim();
+    if (!cleanPass || cleanPass.length < 4) {
+      setErrorMsg(currentLang === "uz_latn" ? "Iltimos, kamida 4 belgidan iborat parol o'ylab toping" : "Пожалуйста, придумайте надежный пароль (от 4 символов)");
+      triggerHaptic("error");
+      return;
+    }
+
+    const cleanMail = email.trim().toLowerCase();
+    if (codeSent && !emailCode.trim()) {
+      setErrorMsg(currentLang === "uz_latn" ? "Emailga yuborilgan 6 ta raqamni kiriting" : "Введите 6-значный код подтверждения из письма");
+      triggerHaptic("error");
+      return;
+    }
+
     setSaving(true);
     triggerHaptic("heavy");
 
@@ -352,9 +372,9 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
       if (codeSent && emailCode.trim()) {
         try {
           await Api.post("/auth/verify-email-code", {
-            email: email.trim().toLowerCase(),
+            email: cleanMail,
             code: emailCode.trim(),
-            password: password.trim() || undefined
+            password: cleanPass
           });
         } catch (vErr) {
           setErrorMsg(vErr.message || tr.errVerifyCode);
@@ -369,18 +389,17 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
         last_name: lastName.trim(),
         birth_year: bYear,
         username: trimmedUser,
+        password: cleanPass,
         is_registered: true
       };
-      if (email.trim()) {
-        patchData.email = email.trim().toLowerCase();
-      }
-      if (password.trim()) {
-        patchData.password = password.trim();
+      if (cleanMail) {
+        patchData.email = cleanMail;
       }
       const res = await Api.patch("/auth/me", patchData);
 
       try {
         localStorage.setItem(`vensto_account_created_${user?.id || 1}`, "true");
+        localStorage.setItem(`vensto_has_pass_${user?.id || 1}`, "true");
         localStorage.setItem("vensto_lang", currentLang);
         const resolvedUser = res.user || {
           ...user,
@@ -388,7 +407,8 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
           last_name: lastName.trim(),
           birth_year: bYear,
           username: trimmedUser,
-          is_registered: true
+          is_registered: true,
+          has_password: true
         };
         localStorage.setItem("vensto_cached_user", JSON.stringify(resolvedUser));
       } catch (e) {}
@@ -403,7 +423,8 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
           last_name: lastName.trim(),
           birth_year: bYear,
           username: trimmedUser,
-          is_registered: true
+          is_registered: true,
+          has_password: true
         });
       }
     } catch (err) {
@@ -416,7 +437,17 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-100/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 overflow-y-auto text-slate-900 font-sans">
-      <div className="w-full max-w-md mx-auto space-y-4 my-auto py-4">
+      <div className="w-full max-w-md mx-auto space-y-4 my-auto py-4 relative">
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="absolute top-1 right-1 text-slate-400 hover:text-slate-800 bg-white/90 hover:bg-slate-100 w-8 h-8 rounded-full border border-slate-200 shadow-sm flex items-center justify-center font-bold text-sm transition"
+            title="Закрыть"
+          >
+            ✕
+          </button>
+        )}
         
         {/* Language switch selector */}
         <div className="flex items-center justify-center space-x-2 pb-1">
@@ -470,14 +501,14 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
           <form onSubmit={handleLoginSubmit} className="space-y-4 bg-white border border-slate-200 p-5 rounded-3xl shadow-xl shadow-slate-200/50 text-slate-900">
             <div>
               <label className="text-[11px] font-bold text-slate-700 block mb-1">
-                Электронная почта (Email):
+                {currentLang === "uz_latn" ? "Login (@username) yoki Email:" : "Логин (@username) или Email:"}
               </label>
               <input
-                type="email"
+                type="text"
                 required
                 value={loginEmail || email}
                 onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="name@gmail.com"
+                placeholder={currentLang === "uz_latn" ? "@username yoki name@gmail.com" : "@username или name@gmail.com"}
                 className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-pink-500 shadow-sm transition"
               />
             </div>
@@ -536,14 +567,14 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
           <form onSubmit={handleForgotSubmit} className="space-y-4 bg-white border border-slate-200 p-5 rounded-3xl shadow-xl shadow-slate-200/50 text-slate-900">
             <div>
               <label className="text-[11px] font-bold text-slate-700 block mb-1">
-                Введите ваш Email для сброса пароля:
+                {currentLang === "uz_latn" ? "Email yoki @username kiriting:" : "Введите ваш Email или @никнейм для сброса пароля:"}
               </label>
               <input
-                type="email"
+                type="text"
                 required
                 value={loginEmail || email}
                 onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="name@gmail.com"
+                placeholder={currentLang === "uz_latn" ? "@username yoki name@gmail.com" : "@username или name@gmail.com"}
                 className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-pink-500 shadow-sm transition"
               />
             </div>
@@ -826,9 +857,9 @@ export function RegistrationModal({ user, onComplete, onOpenEmailAuth, lang = "u
             {/* Submit Button */}
             <button
               type="submit"
-              disabled={saving || available === false || !firstName.trim() || !birthYear || !username.trim()}
+              disabled={saving || available === false || !firstName.trim() || !birthYear || !username.trim() || !password.trim() || password.trim().length < 4}
               className={`w-full py-3.5 rounded-2xl font-black text-xs uppercase tracking-wider transition-all shadow-xl flex items-center justify-center space-x-2 ${
-                saving || available === false || !firstName.trim() || !birthYear || !username.trim()
+                saving || available === false || !firstName.trim() || !birthYear || !username.trim() || !password.trim() || password.trim().length < 4
                   ? "bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-200"
                   : "bg-gradient-to-r from-pink-500 via-rose-500 to-amber-500 hover:from-pink-600 hover:to-amber-500 text-white shadow-pink-500/25 active:scale-98"
               }`}
