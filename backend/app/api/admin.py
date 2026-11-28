@@ -7,12 +7,12 @@ from datetime import datetime, timezone, timedelta
 from app.database.session import get_db
 from app.models.entities import (
     User, Post, Reel, LiveBattle, BattleGift,
-    ContentReport, Transaction, AdminAuditLog, CoinOrder, Message
+    ContentReport, Transaction, AdminAuditLog, CoinOrder, Message, PlatformReview
 )
 from app.core.config import settings
 from app.schemas.all_schemas import ModerateActionRequest
 from app.api.deps import get_admin_user
-from app.core.excel_exporter import generate_buyers_excel_bytes
+from app.core.excel_exporter import generate_buyers_excel_bytes, generate_banned_users_excel_bytes
 
 router = APIRouter(prefix="/admin", tags=["Multi-tier Admin Panel"])
 
@@ -27,6 +27,28 @@ async def export_buyers_excel(
     """
     excel_bytes = await generate_buyers_excel_bytes(db)
     filename = f"venstogram_buyers_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+    return Response(
+        content=excel_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f"attachment; filename={filename}",
+            "Access-Control-Expose-Headers": "Content-Disposition"
+        }
+    )
+
+
+@router.get("/banned-users/excel")
+async def export_banned_users_excel(
+    admin_user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Downloads full Excel register (.xlsx) of all banned users,
+    3-strike violators, email addresses, Telegram IDs, and violation reasons.
+    (Plaintext passwords are strictly protected and never stored or exported).
+    """
+    excel_bytes = await generate_banned_users_excel_bytes(db)
+    filename = f"venstogram_banned_violators_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
     return Response(
         content=excel_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -372,6 +394,7 @@ async def toggle_user_ban(
     admin_user: User = Depends(get_admin_user),
     db: AsyncSession = Depends(get_db)
 ):
+    from app.bot.bot import send_bot_push_notification
     res = await db.execute(select(User).where(User.id == target_user_id))
     u = res.scalars().first()
     if not u:
@@ -380,15 +403,37 @@ async def toggle_user_ban(
     u.is_banned = not getattr(u, "is_banned", False)
     u.ban_reason = req.get("reason", "Нарушение правил платформы / фальшивый чек") if u.is_banned else None
 
+    cascaded_count = 0
+    # Cascade ban all accounts associated with this email
+    if u.is_banned and u.email and "@" in u.email:
+        clean_email = u.email.lower().strip()
+        rel_res = await db.execute(select(User).where(func.lower(User.email) == clean_email, User.id != u.id))
+        for ru in rel_res.scalars().all():
+            ru.is_banned = True
+            ru.ban_reason = f"Каскадная блокировка: связанный аккаунт @{u.username} заблокирован администратором"
+            cascaded_count += 1
+            if ru.telegram_id and ru.telegram_id < 9000000000:
+                try:
+                    await send_bot_push_notification(
+                        telegram_id=ru.telegram_id,
+                        text=f"⛔ <b>АККАУНТ ЗАБЛОКИРОВАН</b>\n\nСвязанный профиль @{u.username} на вашей почте ({clean_email}) был заблокирован за нарушение правил.\nВсе связанные аккаунты отключены.",
+                        button_text="Поддержка"
+                    )
+                except Exception:
+                    pass
+
     log = AdminAuditLog(
         admin_id=admin_user.id,
         action="user_ban_toggle",
-        details={"target_id": target_user_id, "is_banned": u.is_banned, "reason": u.ban_reason}
+        details={"target_id": target_user_id, "is_banned": u.is_banned, "reason": u.ban_reason, "cascaded_banned": cascaded_count}
     )
     db.add(log)
     await db.commit()
     status_text = "заблокирован ⛔" if u.is_banned else "разблокирован ✅"
-    return {"status": "ok", "is_banned": u.is_banned, "message": f"Пользователь @{u.username} успешно {status_text}"}
+    msg = f"Пользователь @{u.username} успешно {status_text}"
+    if cascaded_count > 0:
+        msg += f" (также заблокировано {cascaded_count} связанных аккаунтов по Email)"
+    return {"status": "ok", "is_banned": u.is_banned, "message": msg}
 
 
 @router.post("/users/{target_user_id}/warn")
@@ -400,7 +445,9 @@ async def issue_user_warning(
 ):
     """
     3-Strikes System: Issues an official warning to user.
-    On 3rd strike, the account is automatically permanently banned.
+    On 3rd strike, the account is automatically permanently banned,
+    its username is reclaimed/released, and all accounts on the same email
+    are cascaded into permanent ban.
     """
     from app.bot.bot import send_bot_push_notification
     res = await db.execute(select(User).where(User.id == target_user_id))
@@ -422,43 +469,86 @@ async def issue_user_warning(
     u.warnings_history = history
 
     is_banned_now = False
+    cascaded_banned = 0
+    orig_username = u.username or f"user_{u.id}"
+
     if current_warnings >= 3:
         u.is_banned = True
         u.ban_reason = f"Превышен лимит 3-х предупреждений: {reason}"
         is_banned_now = True
 
+        # Reclaim and release username so other good users can register it
+        if u.username and not u.username.startswith("banned_"):
+            u.username = f"banned_{u.id}_{int(datetime.now(timezone.utc).timestamp())}"
+
         await send_bot_push_notification(
             telegram_id=u.telegram_id,
-            text=f"⛔ <b>АККАУНТ ЗАБЛОКИРОВАН (3/3 ПРЕДУПРЕЖДЕНИЙ)</b>\n\nПричина 3-го предупреждения: {reason}\nВаш аккаунт перманентно заблокирован за систематические нарушения правил платформы и Законов РУз.",
+            text=f"⛔ <b>АККАУНТ ЗАБЛОКИРОВАН (3/3 ПРЕДУПРЕЖДЕНИЙ)</b>\n\nПричина 3-го предупреждения: {reason}\nВаш аккаунт перманентно заблокирован за систематические нарушения правил платформы и Законов РУз.\nНикнейм изъят из владения.",
             button_text="Открыть правила"
         )
+
+        # Multi-Account Cascade Ban: All accounts on same email get banned
+        if u.email and "@" in u.email:
+            clean_email = u.email.lower().strip()
+            rel_res = await db.execute(select(User).where(func.lower(User.email) == clean_email, User.id != u.id))
+            for ru in rel_res.scalars().all():
+                ru.is_banned = True
+                ru.ban_reason = f"Каскадная блокировка: связанный профиль @{orig_username} получил 3-е предупреждение ({reason})"
+                ru.warnings_count = max(3, getattr(ru, "warnings_count", 0))
+                cascaded_banned += 1
+                if ru.telegram_id and ru.telegram_id < 9000000000:
+                    try:
+                        await send_bot_push_notification(
+                            telegram_id=ru.telegram_id,
+                            text=(
+                                f"⛔ <b>СВЯЗАННЫЙ АККАУНТ ЗАБЛОКИРОВАН (3/3 СТРАЙКОВ)</b>\n\n"
+                                f"Аккаунт @{orig_username}, привязанный к вашему Email ({clean_email}), "
+                                f"получил 3-е предупреждение ({reason}) и был перманентно заблокирован.\n"
+                                f"Согласно регламенту Venstogram, все аккаунты нарушителя на этой почте заблокированы бессрочно."
+                            ),
+                            button_text="Регламент Venstogram"
+                        )
+                    except Exception:
+                        pass
     elif current_warnings == 2:
         await send_bot_push_notification(
             telegram_id=u.telegram_id,
-            text=f"⚠️ <b>ВТОРОЕ ПРЕДУПРЕЖДЕНИЕ [2/3] ОТ ОСНОВАТЕЛЯ!</b>\n\nПричина: {reason}\nВаш аккаунт временно отключен от рекомендаций ленты и Reels.\n<b>ВНИМАНИЕ:</b> 3-е предупреждение приведет к немедленной блокировке аккаунта навсегда!",
+            text=f"⚠️ <b>ВТОРОЕ ПРЕДУПРЕЖДЕНИЕ [2/3] ОТ ОСНОВАТЕЛЯ!</b>\n\nПричина: {reason}\nВаш аккаунт временно отключен от рекомендаций ленты и Reels.\n<b>ВНИМАНИЕ:</b> 3-е предупреждение приведет к немедленной блокировке всех аккаунтов навсегда!",
             button_text="Открыть профиль"
         )
     else:
         await send_bot_push_notification(
             telegram_id=u.telegram_id,
-            text=f"⚠️ <b>ОФИЦИАЛЬНОЕ ПРЕДУПРЕЖДЕНИЕ [1/3] ОТ РУКОВОДСТВА</b>\n\nПричина: {reason}\nСоблюдайте правила платформы. Насилие и побои строго запрещены Регламентом платформы.",
+            text=f"⚠️ <b>ОФИЦИАЛЬНОЕ ПРЕДУПРЕЖДЕНИЕ [1/3] ОТ РУКОВОДСТВА</b>\n\nПричина: {reason}\nСоблюдайте правила платформы. Насилие и оскорбления строго запрещены Регламентом платформы.",
             button_text="Открыть профиль"
         )
 
     log = AdminAuditLog(
         admin_id=admin_user.id,
         action="issue_user_warning",
-        details={"target_id": target_user_id, "strike": current_warnings, "reason": reason, "is_banned": is_banned_now}
+        details={
+            "target_id": target_user_id,
+            "strike": current_warnings,
+            "reason": reason,
+            "is_banned": is_banned_now,
+            "cascaded_banned": cascaded_banned
+        }
     )
     db.add(log)
     await db.commit()
+
+    msg = f"Пользователю @{orig_username} вынесено предупреждение {current_warnings}/3! {'Аккаунт заблокирован ⛔' if is_banned_now else ''}"
+    if cascaded_banned > 0:
+        msg += f" (также каскадно заблокировано {cascaded_banned} аккаунтов на этой почте)"
 
     return {
         "status": "ok",
         "warnings_count": u.warnings_count,
         "is_banned": u.is_banned,
-        "message": f"Пользователю @{u.username} вынесено предупреждение {current_warnings}/3! {'Аккаунт заблокирован ⛔' if is_banned_now else ''}"
+        "cascaded_banned": cascaded_banned,
+        "message": msg
     }
+
 
 
 @router.get("/users/{target_user_id}/details")
@@ -1303,6 +1393,99 @@ async def monitor_user_dialogs_admin(
         },
         "messages": history
     }
+
+
+# ============================================================================
+# Platform Reviews & Rating Moderation
+# ============================================================================
+
+@router.get("/reviews")
+async def get_admin_reviews(
+    admin_user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Returns all platform reviews for admin moderation.
+    """
+    res = await db.execute(
+        select(PlatformReview).order_by(desc(PlatformReview.created_at)).limit(200)
+    )
+    reviews = res.scalars().all()
+
+    stat_res = await db.execute(
+        select(func.avg(PlatformReview.rating), func.count(PlatformReview.id))
+        .where(PlatformReview.is_visible == True)
+    )
+    avg_rating, total_count = stat_res.first()
+
+    items = []
+    for r in reviews:
+        u_res = await db.execute(select(User).where(User.id == r.user_id))
+        u = u_res.scalars().first()
+        items.append({
+            "id": r.id,
+            "user_id": r.user_id,
+            "username": u.username if u else f"user_{r.user_id}",
+            "telegram_id": u.telegram_id if u else None,
+            "first_name": u.first_name if u else "",
+            "avatar_url": u.avatar_url if u else "",
+            "email": u.email if u else None,
+            "rating": r.rating,
+            "review_text": r.review_text,
+            "is_visible": r.is_visible,
+            "created_at": r.created_at.isoformat() if r.created_at else None
+        })
+
+    return {
+        "average_rating": round(float(avg_rating), 2) if avg_rating is not None else 4.95,
+        "total_reviews": total_count or 0,
+        "reviews": items
+    }
+
+
+@router.delete("/reviews/{review_id}")
+async def delete_admin_review(
+    review_id: int,
+    admin_user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Instantly deletes an inappropriate, profane, or toxic review in 1 click
+    to keep the platform rating clean and high.
+    """
+    res = await db.execute(select(PlatformReview).where(PlatformReview.id == review_id))
+    r = res.scalars().first()
+    if not r:
+        raise HTTPException(status_code=404, detail="Review not found")
+
+    snippet = (r.review_text or "")[:60]
+    await db.delete(r)
+
+    log = AdminAuditLog(
+        admin_id=admin_user.id,
+        action="delete_review",
+        details={"review_id": review_id, "snippet": snippet}
+    )
+    db.add(log)
+    await db.commit()
+
+    return {"status": "ok", "message": "Отзыв успешно удален из рейтинга платформы!"}
+
+
+@router.post("/reviews/{review_id}/toggle-visibility")
+async def toggle_review_visibility(
+    review_id: int,
+    admin_user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db)
+):
+    res = await db.execute(select(PlatformReview).where(PlatformReview.id == review_id))
+    r = res.scalars().first()
+    if not r:
+        raise HTTPException(status_code=404, detail="Review not found")
+
+    r.is_visible = not getattr(r, "is_visible", True)
+    await db.commit()
+    return {"status": "ok", "is_visible": r.is_visible}
 
 
 

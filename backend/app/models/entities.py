@@ -36,8 +36,8 @@ class User(Base):
     wallet_pin = Column(String(64), nullable=True)
     biometric_enabled = Column(Boolean, default=False)
     
-    # Email, Identity & Profile Details
-    email = Column(String(128), unique=True, index=True, nullable=True)
+    # Email, Identity & Profile Details (allows up to 3 accounts per email)
+    email = Column(String(128), index=True, nullable=True)
     password_hash = Column(String(256), nullable=True)
     middle_name = Column(String(64), nullable=True) # Отчество
     birth_year = Column(Integer, nullable=True) # Год рождения
@@ -462,6 +462,19 @@ class Notification(Base):
     created_at = Column(DateTime, default=utcnow, index=True)
 
     actor = relationship("User", foreign_keys=[actor_id])
+
+
+class PlatformReview(Base):
+    __tablename__ = "platform_reviews"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    rating = Column(Integer, nullable=False, default=5) # 1 to 5 stars
+    review_text = Column(Text, default="")
+    is_visible = Column(Boolean, default=True) # Admin can hide/delete obscene or bad reviews
+    created_at = Column(DateTime, default=utcnow, index=True)
+
+    user = relationship("User", foreign_keys=[user_id])
 
 
 

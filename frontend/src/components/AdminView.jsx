@@ -66,6 +66,11 @@ export function AdminView({ user, t }) {
   const [giftingUsername, setGiftingUsername] = useState(false);
   const [reservedUsernames, setReservedUsernames] = useState([]);
 
+  // Reviews & Rating moderation state
+  const [adminReviews, setAdminReviews] = useState([]);
+  const [reviewsStats, setReviewsStats] = useState({ average_rating: 4.95, total_reviews: 0 });
+  const [loadingReviews, setLoadingReviews] = useState(false);
+
   useEffect(() => {
     loadOverview();
     loadOrders();
@@ -76,6 +81,7 @@ export function AdminView({ user, t }) {
     loadAds();
     loadReservedUsernames();
     loadAllUsers();
+    loadReviews();
   }, []);
 
   const handleAdminUnlock = (e) => {
@@ -90,6 +96,36 @@ export function AdminView({ user, t }) {
     } else {
       triggerHaptic("heavy");
       setAdminAuthError("Неверный пароль администратора!");
+    }
+  };
+
+  const loadReviews = async () => {
+    setLoadingReviews(true);
+    try {
+      const res = await Api.get("/admin/reviews");
+      if (res) {
+        setAdminReviews(res.reviews || []);
+        setReviewsStats({
+          average_rating: res.average_rating || 4.95,
+          total_reviews: res.total_reviews || 0
+        });
+      }
+    } catch (err) {
+      console.warn("Failed to load reviews:", err);
+    } finally {
+      setLoadingReviews(false);
+    }
+  };
+
+  const handleDeleteReview = async (reviewId) => {
+    if (!window.confirm("Удалить этот отзыв из рейтинга платформы?")) return;
+    triggerHaptic("heavy");
+    try {
+      const res = await Api.delete(`/admin/reviews/${reviewId}`);
+      alert(res.message || "Отзыв успешно удален!");
+      loadReviews();
+    } catch (err) {
+      alert(err.message || "Ошибка при удалении отзыва");
     }
   };
 
@@ -694,6 +730,24 @@ export function AdminView({ user, t }) {
         <button
           onClick={() => {
             triggerHaptic("light");
+            setActiveSubTab("reviews");
+            loadReviews();
+          }}
+          className={`py-2 px-3 rounded-xl whitespace-nowrap transition-all flex items-center space-x-1 ${
+            activeSubTab === "reviews" ? "bg-amber-400 text-slate-950 font-black shadow-md" : "text-slate-400"
+          }`}
+        >
+          <span>⭐ Отзывы и Рейтинг</span>
+          {reviewsStats.total_reviews > 0 && (
+            <span className="bg-slate-950 text-amber-400 text-[10px] px-1.5 py-0.2 rounded-full font-black">
+              ★ {reviewsStats.average_rating}
+            </span>
+          )}
+        </button>
+
+        <button
+          onClick={() => {
+            triggerHaptic("light");
             setActiveSubTab("ads");
             loadAds();
           }}
@@ -776,6 +830,119 @@ export function AdminView({ user, t }) {
           )}
         </button>
       </div>
+
+      {/* Reviews & Platform Rating Sub-Tab */}
+      {activeSubTab === "reviews" && (
+        <div className="space-y-3">
+          {/* Rating Summary Card */}
+          <div className="bg-gradient-to-br from-amber-500/15 via-slate-900 to-slate-900 border border-amber-500/30 p-4 rounded-2xl space-y-3 shadow-xl">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-[10px] text-amber-400 font-black uppercase tracking-wider block">
+                  РЕЙТИНГ И ОТЗЫВЫ ПЛАТФОРМЫ
+                </span>
+                <div className="flex items-center space-x-2.5 mt-1">
+                  <span className="text-3xl font-black text-amber-400">
+                    ★ {reviewsStats.average_rating}
+                  </span>
+                  <div>
+                    <div className="flex text-amber-400 text-sm">
+                      {"★".repeat(Math.min(5, Math.max(1, Math.round(reviewsStats.average_rating || 5))))}
+                    </div>
+                    <span className="text-[11px] text-slate-400">
+                      Всего проверенных отзывов: {reviewsStats.total_reviews}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  triggerHaptic("light");
+                  loadReviews();
+                }}
+                className="bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/40 text-xs font-bold py-1.5 px-3 rounded-xl transition"
+              >
+                🔄 Обновить
+              </button>
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              ⭐ Модерация отзывов: удаляйте оскорбительные, матерные или токсичные отзывы в 1 клик для сохранения высокого рейтинга и безупречной репутации платформы.
+            </p>
+          </div>
+
+          {/* Reviews List */}
+          {loadingReviews ? (
+            <div className="text-center p-8 text-xs text-slate-500">Загрузка отзывов...</div>
+          ) : adminReviews.length === 0 ? (
+            <div className="text-center p-8 text-xs text-slate-500 bg-slate-900/50 rounded-2xl border border-slate-800">
+              Отзывов пока нет. Пользователи могут оставить их через профиль.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {adminReviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl space-y-2.5 shadow-md"
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-center space-x-2.5">
+                      <img
+                        src={rev.avatar_url || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='50' fill='%231e293b'/%3E%3Ccircle cx='50' cy='38' r='18' fill='%2364748b'/%3E%3Cpath d='M22 84 C22 66, 34 58, 50 58 C66 58, 78 66, 78 84 Z' fill='%2364748b'/%3E%3C/svg%3E"}
+                        className="w-9 h-9 rounded-full object-cover ring-2 ring-slate-800"
+                      />
+                      <div>
+                        <div className="flex items-center space-x-1.5">
+                          <span className="text-xs font-bold text-white">
+                            {rev.first_name || "Пользователь"}
+                          </span>
+                          <span className="text-[11px] text-pink-400 font-mono">
+                            @{rev.username}
+                          </span>
+                        </div>
+                        <div className="flex items-center space-x-2 text-[10px] text-slate-500">
+                          <span>TG ID: {rev.telegram_id || "—"}</span>
+                          {rev.email && <span>• {rev.email}</span>}
+                          {rev.created_at && (
+                            <span>• {new Date(rev.created_at).toLocaleDateString()}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center space-x-1 bg-amber-400/10 border border-amber-400/30 px-2 py-1 rounded-lg">
+                      <span className="text-amber-400 font-black text-xs">
+                        {"★".repeat(Math.min(5, Math.max(1, rev.rating)))}
+                      </span>
+                      <span className="text-white text-xs font-bold ml-1">{rev.rating}/5</span>
+                    </div>
+                  </div>
+
+                  {rev.review_text && (
+                    <p className="text-xs text-slate-200 bg-slate-950 p-2.5 rounded-xl border border-slate-800/80 leading-relaxed break-words">
+                      "{rev.review_text}"
+                    </p>
+                  )}
+
+                  <div className="flex items-center justify-end space-x-2 pt-1 border-t border-slate-800/80">
+                    <button
+                      onClick={() => handleIssueWarning(rev.user_id)}
+                      className="text-[11px] font-bold text-amber-400 hover:text-amber-300 py-1 px-2.5 rounded-lg bg-amber-950/40 border border-amber-500/30 transition flex items-center space-x-1"
+                    >
+                      <span>⚠️ Вынести страйк</span>
+                    </button>
+                    <button
+                      onClick={() => handleDeleteReview(rev.id)}
+                      className="text-[11px] font-bold text-rose-300 hover:text-white py-1 px-2.5 rounded-lg bg-rose-600/20 hover:bg-rose-600 border border-rose-500/40 transition flex items-center space-x-1"
+                    >
+                      <span>🗑 Удалить плохой отзыв</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Chats & Messages Monitor Sub-Tab (Admin Oversight) */}
       {activeSubTab === "chats_monitor" && (
@@ -1268,18 +1435,30 @@ export function AdminView({ user, t }) {
                 />
               </div>
 
-              <button
-                onClick={() => {
-                  setGiftTargetUser(null);
-                  setGiftTargetInput("");
-                  setGiftUsernameInput("");
-                  setShowGiftModal(true);
-                }}
-                className="w-full bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs py-2.5 px-3 rounded-xl shadow-lg shadow-amber-500/20 flex items-center justify-center space-x-2 transition active:scale-98"
-              >
-                <span>🎁</span>
-                <span>Подарить никнейм бесплатно (Без оплаты)</span>
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => {
+                    setGiftTargetUser(null);
+                    setGiftTargetInput("");
+                    setGiftUsernameInput("");
+                    setShowGiftModal(true);
+                  }}
+                  className="bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs py-2 px-3 rounded-xl shadow-lg shadow-amber-500/20 flex items-center justify-center space-x-1.5 transition active:scale-98"
+                >
+                  <span>🎁</span>
+                  <span>Подарить ник</span>
+                </button>
+
+                <a
+                  href="/api/admin/banned-users/excel"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-gradient-to-r from-rose-700 to-red-600 hover:from-rose-600 hover:to-red-500 text-white font-black text-xs py-2 px-3 rounded-xl shadow-lg shadow-rose-900/30 flex items-center justify-center space-x-1.5 transition active:scale-98 text-center"
+                >
+                  <span>📥</span>
+                  <span>Реестр нарушителей (.xlsx)</span>
+                </a>
+              </div>
             </div>
 
             {loadingAllUsers && displayedUserList.length === 0 ? (
@@ -1296,7 +1475,13 @@ export function AdminView({ user, t }) {
                   return (
                     <div
                       key={u.id}
-                      className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl space-y-2.5 shadow-md"
+                      className={`p-3.5 rounded-2xl space-y-2.5 shadow-md border transition-all ${
+                        u.is_banned
+                          ? "bg-rose-950/20 border-rose-600/50"
+                          : (u.warnings_count || 0) >= 2
+                          ? "bg-amber-950/20 border-amber-500/50"
+                          : "bg-slate-900 border-slate-800"
+                      }`}
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center space-x-2.5">
@@ -1317,13 +1502,23 @@ export function AdminView({ user, t }) {
                               }`}>
                                 {roleLabel}
                               </span>
+
+                              {u.is_banned ? (
+                                <span className="text-[10px] bg-rose-600 text-white font-black px-2 py-0.2 rounded-full">
+                                  ⛔ ЗАБАНЕН
+                                </span>
+                              ) : (u.warnings_count || 0) > 0 ? (
+                                <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold px-2 py-0.2 rounded-full">
+                                  ⚠️ {u.warnings_count}/3
+                                </span>
+                              ) : null}
                             </div>
                             <span className="text-[11px] text-pink-400 font-mono font-bold block">
                               @{u.username || `user_${u.id}`}
                             </span>
                             <div className="text-[10px] text-slate-500 space-x-2">
                               <span>TG ID: {u.telegram_id}</span>
-                              {u.email && <span>• {u.email}</span>}
+                              {u.email && <span>• ✉️ {u.email}</span>}
                             </div>
                           </div>
                         </div>
@@ -1332,6 +1527,7 @@ export function AdminView({ user, t }) {
                           {u.wallet_coins} 🪙
                         </span>
                       </div>
+
 
                       {/* Row 1: Promote to Admin / Demote */}
                       {!isDir && (

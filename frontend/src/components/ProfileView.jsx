@@ -45,6 +45,34 @@ export function ProfileView({
   // Selected Post Viewer
   const [selectedPost, setSelectedPost] = useState(null);
 
+  // Platform Rating & Review state
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  const handleSubmitReview = async (e) => {
+    if (e) e.preventDefault();
+    if (submittingReview) return;
+    setSubmittingReview(true);
+    triggerHaptic("medium");
+    try {
+      await Api.post("/reviews", {
+        rating: reviewRating,
+        review_text: reviewComment.trim()
+      });
+      triggerHaptic("success");
+      SoundEngine.playFanfare();
+      alert("⭐ Спасибо за вашу оценку! Ваш отзыв опубликован.");
+      setReviewModalOpen(false);
+      setReviewComment("");
+    } catch (err) {
+      alert(err.message || "Ошибка отправки отзыва");
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
+
   // Sync latest user stats from server
   useEffect(() => {
     if (user?.id) {
@@ -642,7 +670,7 @@ export function ProfileView({
           className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-bold py-2.5 rounded-xl border border-slate-200 transition-all flex items-center justify-center space-x-1"
         >
           <span>✏️</span>
-          <span>{t?.editProfile || "Редактировать профиль"}</span>
+          <span>{t?.editProfile || "Редактировать"}</span>
         </button>
 
         <button
@@ -653,7 +681,18 @@ export function ProfileView({
           className="flex-1 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 text-xs font-black py-2.5 rounded-xl shadow-md shadow-amber-500/20 flex items-center justify-center space-x-1.5 transition-transform active:scale-95"
         >
           <span>🪙</span>
-          <span>{t?.wallet || "Баланс"}: {user.wallet_coins?.toLocaleString()}</span>
+          <span>{user.wallet_coins?.toLocaleString()}</span>
+        </button>
+
+        <button
+          onClick={() => {
+            triggerHaptic("medium");
+            setReviewModalOpen(true);
+          }}
+          className="bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold py-2.5 px-3 rounded-xl border border-amber-300 transition-all flex items-center justify-center space-x-1"
+        >
+          <span>⭐</span>
+          <span>Оценить</span>
         </button>
       </div>
 
@@ -841,6 +880,27 @@ export function ProfileView({
               <span className="text-[10px] text-slate-400 uppercase font-black tracking-wider block">
                 Быстрые действия
               </span>
+
+              {/* Rate Venstogram */}
+              <div
+                onClick={() => {
+                  triggerHaptic("medium");
+                  setSettingsOpen(false);
+                  setReviewModalOpen(true);
+                }}
+                className="bg-gradient-to-r from-amber-50 to-yellow-50 p-3 rounded-2xl border border-amber-300 flex items-center justify-between cursor-pointer hover:border-amber-400 transition-all shadow-sm active:scale-98"
+              >
+                <div className="flex items-center space-x-2.5">
+                  <span className="text-xl">⭐</span>
+                  <div>
+                    <span className="text-xs font-bold text-amber-900 block">Оценить Venstogram</span>
+                    <span className="text-[10px] text-amber-700">Поставьте оценку и напишите отзыв</span>
+                  </div>
+                </div>
+                <span className="text-amber-700 text-xs font-black bg-amber-100 px-2.5 py-1 rounded-xl border border-amber-300">
+                  ★ 5.0 ↵
+                </span>
+              </div>
 
               {/* Share My Profile Button */}
               <div
@@ -1980,6 +2040,80 @@ export function ProfileView({
                 className="w-full py-3.5 bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-slate-950 font-black rounded-2xl text-xs uppercase tracking-wider shadow-lg shadow-amber-500/30 active:scale-95 transition"
               >
                 {giftingTheme ? "Подарок отправляется..." : "Подарить VIP оформление 🎁"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Platform Rating & Review Modal */}
+      {reviewModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="bg-white border border-slate-200 rounded-3xl p-5 w-full max-w-sm space-y-4 shadow-2xl text-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center space-x-2">
+                <span className="text-2xl">⭐</span>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Оцените Venstogram</h3>
+                  <span className="text-[10px] text-slate-500">Ваш отзыв формирует рейтинг платформы</span>
+                </div>
+              </div>
+              <button
+                onClick={() => setReviewModalOpen(false)}
+                className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 flex items-center justify-center font-bold text-sm transition"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitReview} className="space-y-4">
+              {/* Star Selection */}
+              <div className="text-center space-y-1.5 py-2">
+                <span className="text-xs font-bold text-slate-600 block">Выберите вашу оценку:</span>
+                <div className="flex justify-center space-x-2">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      type="button"
+                      key={star}
+                      onClick={() => {
+                        triggerHaptic("selection");
+                        setReviewRating(star);
+                      }}
+                      className="text-3xl transition-transform hover:scale-125 active:scale-95 focus:outline-none"
+                    >
+                      {star <= reviewRating ? "⭐" : "☆"}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-xs font-black text-amber-600 block">
+                  {reviewRating === 5 ? "Отлично! Превосходно! 🌟" :
+                   reviewRating === 4 ? "Хорошо, очень нравится! 👍" :
+                   reviewRating === 3 ? "Нормально, есть что улучшить 👌" :
+                   reviewRating === 2 ? "Не очень доволен 😕" : "Плохо 😞"}
+                </span>
+              </div>
+
+              {/* Review Text */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700 block">
+                  Ваш отзыв или пожелание:
+                </label>
+                <textarea
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                  placeholder="Напишите, что вам нравится в Venstogram (скорость, общение, видео, монеты)..."
+                  rows={4}
+                  maxLength={1000}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-2xl p-3 text-xs text-slate-900 outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 resize-none transition"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submittingReview}
+                className="w-full py-3.5 bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-slate-950 font-black rounded-2xl text-xs uppercase tracking-wider shadow-lg shadow-amber-500/25 active:scale-95 transition"
+              >
+                {submittingReview ? "Отправка..." : "🌟 Опубликовать отзыв"}
               </button>
             </form>
           </div>

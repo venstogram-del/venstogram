@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.database.init_db import init_models, seed_demo_data
 from app.api import (
     auth, feed, stories, reels, battles,
-    chat, wallet, marketplace, admin, upload, users
+    chat, wallet, marketplace, admin, upload, users, reviews
 )
 from app.websocket import endpoints as ws_endpoints
 from app.bot.bot import bot, dp, init_bot_cache
@@ -216,6 +216,7 @@ app.include_router(wallet.router, prefix="/api")
 app.include_router(marketplace.router, prefix="/api")
 app.include_router(users.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
+app.include_router(reviews.router, prefix="/api")
 app.include_router(upload.router, prefix="/api")
 app.include_router(ws_endpoints.router)
 

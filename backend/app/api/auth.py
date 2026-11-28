@@ -44,6 +44,12 @@ async def auth_telegram(req: TelegramAuthRequest, request: Request, db: AsyncSes
     res = await db.execute(select(User).where(User.telegram_id == tg_id))
     user = res.scalars().first()
 
+    if user and getattr(user, "is_banned", False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Akkaunt bloklangan: {user.ban_reason or 'Qoidabuzarlik'} / Аккаунт заблокирован: {user.ban_reason or 'Нарушение правил платформы'}"
+        )
+
     now = datetime.now(timezone.utc)
     is_admin_id = tg_id == 1477103854 or tg_id in settings.ADMIN_TELEGRAM_IDS
 
@@ -381,13 +387,29 @@ async def send_verification(
     if not clean_email or "@" not in clean_email:
         raise HTTPException(status_code=400, detail="To'g'ri email manzilini kiriting / Укажите корректный email.")
 
-    # Check if another verified user already has this email
-    chk_res = await db.execute(select(User).where(User.email == clean_email, User.is_email_verified == True))
-    other_verified = chk_res.scalars().first()
-    if other_verified and (not current_user or other_verified.id != current_user.id):
+    # 1. Check if email is blacklisted due to violations
+    banned_chk = await db.execute(
+        select(User).where(func.lower(User.email) == clean_email, User.is_banned == True)
+    )
+    if banned_chk.scalars().first():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Ro'yxatdan o'tish taqiqlangan: Ushbu email manzili qoidabuzarlik sababli butunlay bloklangan / Регистрация отклонена: данный Email заблокирован за систематические нарушения."
+        )
+
+    # 2. Check maximum 3 accounts per email limit
+    acc_res = await db.execute(
+        select(func.count(User.id)).where(
+            func.lower(User.email) == clean_email,
+            User.is_email_verified == True,
+            User.id != (current_user.id if current_user else -1)
+        )
+    )
+    accounts_count = acc_res.scalar() or 0
+    if accounts_count >= 3:
         raise HTTPException(
             status_code=400,
-            detail="Ushbu email bilan boshqa foydalanuvchi ro'yxatdan o'tgan / Пользователь с таким Email уже зарегистрирован."
+            detail="Bitta email manziliga ko'pi bilan 3 ta akkaunt ochish mumkin / На один Email разрешено регистрировать не более 3-х аккаунтов."
         )
 
     code = f"{random.randint(100000, 999999)}"
@@ -500,13 +522,29 @@ async def register_email(
             detail=f"@{clean_username} nikneymi allaqachon band. Boshqa nikneym tanlang / Никнейм @{clean_username} уже занят."
         )
 
-    # 3. Check if email is already in use by a verified user
-    res_email = await db.execute(select(User).where(User.email == clean_email, User.is_email_verified == True))
-    existing_by_email = res_email.scalars().first()
-    if existing_by_email and (not current_user or existing_by_email.id != current_user.id):
+    # 3. Check if email is blacklisted due to prior violations
+    banned_chk = await db.execute(
+        select(User).where(func.lower(User.email) == clean_email, User.is_banned == True)
+    )
+    if banned_chk.scalars().first():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Ro'yxatdan o'tish taqiqlangan: Ushbu email manzili qoidabuzarlik sababli butunlay bloklangan / Регистрация отклонена: данный Email заблокирован за систематические нарушения."
+        )
+
+    # 4. Enforce max 3 accounts per email
+    acc_res = await db.execute(
+        select(func.count(User.id)).where(
+            func.lower(User.email) == clean_email,
+            User.is_email_verified == True,
+            User.id != (current_user.id if current_user else -1)
+        )
+    )
+    accounts_count = acc_res.scalar() or 0
+    if accounts_count >= 3:
         raise HTTPException(
             status_code=400,
-            detail="Ushbu Email bilan allaqachon ro'yxatdan o'tilgan. Kirish oynasi orqali kiring / Пользователь с таким Email уже зарегистрирован."
+            detail="Bitta email manziliga ko'pi bilan 3 ta akkaunt ochish mumkin / На один Email разрешено регистрировать не более 3-х аккаунтов."
         )
 
     # 4. Generate 6-digit verification code
@@ -694,6 +732,12 @@ async def login_email(req: EmailLoginRequest, db: AsyncSession = Depends(get_db)
 
     if not user or not password_ok:
         raise HTTPException(status_code=401, detail="Неверный логин (Email / @username) или пароль.")
+
+    if getattr(user, "is_banned", False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Akkaunt bloklangan: {user.ban_reason or 'Qoidabuzarlik'} / Аккаунт заблокирован: {user.ban_reason or 'Нарушение правил платформы'}"
+        )
 
     token = create_access_token({"sub": str(user.telegram_id), "role": user.role})
     return {
