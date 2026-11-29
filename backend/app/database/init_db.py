@@ -7,9 +7,11 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 
 import re
 from datetime import datetime, timezone, timedelta
-from sqlalchemy import select, func
+from sqlalchemy import select, func, update, delete
 from app.database.session import engine, Base, AsyncSessionLocal
-from app.models.entities import User, UsernameListing
+from app.models.entities import (
+    User, UsernameListing, Post, Reel, PostComment, PostLike, ReelComment, ReelLike, SavedItem
+)
 
 NAMES_RAW = """
 Abbos, Abduaziz, Abduvali, Abduvohid, Abdug‘affor, Abdujalil, Abdukarim, Abduqodir, Abdulaziz, Abdulla, Abdulhamid, Abdumalik, Abdumannon, Abdumurod, Abdunosir, Abdurasul, Abdurauf, Abdurahmon, Abdurashid, Abdusalom, Abdusattor, Abduhakim, Abduhalil, Abror, Avaz, Avazbek, A’zam, Azamat, Aziz, Azizbek, Akbar, Akmal, Akram, Ali, Alisher, Alpomish, Amir, Amirbek, Amirxon, Anvar, Arslon, Asad, Asadbek, Asilbek, Asliddin, Asror, Atabek, Ahmad, Ahror, Bobur, Badriddin, Bahrom, Baxtiyor, Bahodir, Bekzod, Bekmurod, Bekpo‘lat, Bektemir, Bektosh, Bekxon, Behzod, Behruz, Bilol, Botir, Bunyod, Burhon, Vali, Valijon, Vahob, Vohid, G‘ayrat, G‘anisher, G‘iyos, G‘iyosiddin, G‘ulom, Davron, Davlat, Daler, Dilmurod, Dilshod, Doniyor, Doston, Dostonbek, Javohir, Jalol, Jaloliddin, Jamshid, Jasur, Jasurbek, Jahongir, Jobir, Jo‘rabek, Zafar, Zafarbek, Ziyovuddin, Zikrullo, Zoir, Zokir, Zuhriddin, Zufar, Ibrohim, Iqbol, Ikrom, Ilhom, Ilyos, Imom, Iskandar, Islom, Islombek, Ismoil, Isfandiyor, Ixtiyor, Yigitali, Yo‘ldosh, Kamol, Kamoliddin, Karim, Komil, Komron, Komronbek, Quvonch, Quvonchbek, Qudrat, Qurbon, Laziz, Lazizbek, Latif, Lochin, Lochinbek, Lutfullo, Mavlon, Madamin, Maqsud, Malik, Mansur, Ma’ruf, Mahmud, Mashrab, Mirza, Mirzo, Mirzohid, Mirkamol, Mironshoh, Mirsaid, Mirfayz, Muzaffar, Muqim, Mo‘min, Munis, Murod, Murodbek, Murtazo, Muslim, Mustafo, Muhammad, Muhammadali, Muhammadamin, Muhammadziyo, Muhammadislom, Muhammadkarim, Muhammadsodiq, Muhammadumar, Muhammadyusuf, Muxtor, Muhiddin, Nabi, Navro‘z, Najmiddin, Nazar, Nazir, Naim, Narimon, Nasim, Nasrullo, Ne’mat, Nizom, Nizomiddin, Nodir, Nodirbek, Nozim, Nosir, Nu’mon, Nuriddin, Nurmuhammad, Nurbek, Nursulton, Obid, Odil, Odilbek, Ozod, Ozodbek, Oybek, Olim, Olimjon, Olloyor, Omad, Omon, Orif, Ortiq, Otabek, Oxun, Polvon, Parviz, Po‘lat, Ravshan, Rajab, Raim, Ramazon, Rasul, Rauf, Rahmat, Rahmatillo, Rahmon, Rashid, Rizo, Ro‘zimurod, Rustam, Rufat, Sabur, Sadriddin, Said, Saidamir, Saidakbar, Saidkamol, Sayfiddin, Salohiddin, Samandar, Sami, Sanjar, Sarvar, Sardor, Sattor, Safar, Sirojiddin, Sobir, Sodiq, Solih, Sulaymon, Sulton, Sultonbek, Suhrob, Tavakkal, Tal’at, Temur, Temurbek, Tolib, Tohir, To‘lqin, To‘rabek, Tursun, To‘xtasin, Ubaydullo, O‘ktam, Ulug‘bek, Umar, Umarbek, Umid, Umidbek, Usmon, O‘tkir, Fazliddin, Fayzullo, Farrux, Farhod, Fathullo, Firdavs, Fozil, Furqat, Habib, Habibullo, Haydar, Xayrullo, Hakim, Xalil, Hamza, Hamid, Hamidullo, Hasan, Hikmat, Hikmatillo, Hojiakbar, Xolmurod, Xondamir, Xudoyor, Xurshid, Husan, Husniddin, Chori, Chingiz, Shavkat, Shamsiddin, Sharif, Shahboz, Shahzod, Shahriyor, Shahrux, Sherali, Sherzod, Shermuhammad, Shirinbek, Shodiyor, Shokir, Shomansur, Shohjahon, Shohrux, Shohruz, Shukrullo, Shuhrat, Elbek, Eldor, Elyor, Elmurod, Elnur, Ergash, Erkin, Eson, Ehson, Yunus, Yusuf, Yoqub, Yahyo, Yashin
@@ -136,7 +138,6 @@ async def seed_demo_data():
         director_id = director.id
 
         # Strictly ensure no other account has director/admin role
-        from sqlalchemy import update, delete
         await session.execute(
             update(User).where(User.telegram_id != 1477103854, User.role.in_(["director", "admin", "it_admin", "moderator"])).values(role="user")
         )
@@ -378,9 +379,6 @@ async def seed_demo_data():
         print(f"[Database] Verified {len(names)} Uzbek name marketplace listings (from $500) and Founder reserves.")
 
         # 4. Completely purge any demo posts and demo reels from Admin / Director account
-        from app.models.entities import Post, Reel, PostComment, PostLike, ReelComment, ReelLike, SavedItem
-        from sqlalchemy import delete
-
         try:
             # Purge demo posts
             demo_posts_res = await session.execute(
