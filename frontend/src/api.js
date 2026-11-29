@@ -102,6 +102,7 @@ export class RealtimeSocket {
     if (onEvent) this.listeners.add(onEvent);
     this.ws = null;
     this.reconnectTimer = null;
+    this.isDestroyed = false;
     this.connect();
     window.__vensto_socket = this;
   }
@@ -116,7 +117,11 @@ export class RealtimeSocket {
   }
 
   connect() {
-    if (!this.token) return;
+    if (this.isDestroyed || !this.token) return;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
     const url = `${proto}//${window.location.host}/ws/live?token=${this.token}`;
 
@@ -137,7 +142,9 @@ export class RealtimeSocket {
       };
 
       this.ws.onclose = () => {
-        this.reconnectTimer = setTimeout(() => this.connect(), 3000);
+        if (!this.isDestroyed) {
+          this.reconnectTimer = setTimeout(() => this.connect(), 3000);
+        }
       };
     } catch (e) {
       console.warn("[Venstogram WS] Connection error", e);
@@ -161,8 +168,16 @@ export class RealtimeSocket {
   }
 
   close() {
-    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-    if (this.ws) this.ws.close();
+    this.isDestroyed = true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.ws) {
+      this.ws.onclose = null;
+      try { this.ws.close(); } catch (e) {}
+      this.ws = null;
+    }
   }
 }
 

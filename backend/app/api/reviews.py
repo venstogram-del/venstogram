@@ -91,17 +91,16 @@ async def get_platform_reviews(
     display_count = total_count or 0
 
     rev_res = await db.execute(
-        select(PlatformReview)
+        select(PlatformReview, User)
+        .outerjoin(User, PlatformReview.user_id == User.id)
         .where(PlatformReview.is_visible == True)
         .order_by(desc(PlatformReview.created_at))
         .limit(limit)
     )
-    reviews = rev_res.scalars().all()
+    review_rows = rev_res.all()
 
     items = []
-    for r in reviews:
-        u_res = await db.execute(select(User).where(User.id == r.user_id))
-        author = u_res.scalars().first()
+    for r, author in review_rows:
         items.append({
             "id": r.id,
             "user_id": r.user_id,

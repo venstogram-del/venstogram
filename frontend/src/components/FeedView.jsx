@@ -128,7 +128,18 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
         await Api.post(`/posts/${post.id}/like`, {});
       }
     } catch (e) {
-      // Revert if error
+      // Revert optimistic like update if error
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === post.id
+            ? {
+                ...p,
+                is_liked: !nextLiked,
+                likes_count: Math.max(0, (p.likes_count || 0) - delta)
+              }
+            : p
+        )
+      );
     }
   };
 
@@ -201,6 +212,10 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
       }
     } catch (e) {
       console.warn("Save post error", e);
+      // Revert optimistic save update if error
+      setPosts((prev) =>
+        prev.map((p) => (p.id === post.id ? { ...p, is_saved: !nextSaved } : p))
+      );
     }
   };
 
