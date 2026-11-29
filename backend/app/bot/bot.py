@@ -17,10 +17,14 @@ if settings.BOT_TOKEN:
     bot = Bot(token=settings.BOT_TOKEN)
     dp = Dispatcher()
 
+def get_fresh_build_param() -> str:
+    import time
+    return f"v={int(time.time())}"
+
 def get_webapp_keyboard(start_param: str = "", is_admin: bool = False) -> InlineKeyboardMarkup:
     """Builds inline keyboard with launch button into Telegram Mini App with cache-busting."""
     base_url = settings.WEBAPP_URL.rstrip('/')
-    build_param = "v=20261127_v28_fix_chat_crash"
+    build_param = get_fresh_build_param()
     if start_param:
         app_url = f"{base_url}/?startapp={start_param}&{build_param}"
     else:
@@ -60,7 +64,7 @@ async def send_bot_push_notification(
         return False
     try:
         base_url = settings.WEBAPP_URL.rstrip('/')
-        build_param = "v=20261127_v24_admin_profile_and_calls"
+        build_param = get_fresh_build_param()
         app_url = f"{base_url}/?startapp={start_param}&{build_param}" if start_param else f"{base_url}/?{build_param}"
         kb = InlineKeyboardMarkup(
             inline_keyboard=[
@@ -317,7 +321,7 @@ if dp is not None:
                     [
                         InlineKeyboardButton(
                             text="🚀 Открыть Venstogram App",
-                            web_app=WebAppInfo(url=f"{settings.WEBAPP_URL.rstrip('/')}/?v=20261127_v28_fix_chat_crash")
+                            web_app=WebAppInfo(url=f"{settings.WEBAPP_URL.rstrip('/')}/?{get_fresh_build_param()}")
                         )
                     ]
                 ]
@@ -631,7 +635,7 @@ if dp is not None:
                 [
                     InlineKeyboardButton(
                         text="🚀 Открыть Venstogram App",
-                        web_app=WebAppInfo(url=f"{settings.WEBAPP_URL.rstrip('/')}/?v=20261127_v25_no_calls_clean_demo")
+                        web_app=WebAppInfo(url=f"{settings.WEBAPP_URL.rstrip('/')}/?{get_fresh_build_param()}")
                     )
                 ]
             ]

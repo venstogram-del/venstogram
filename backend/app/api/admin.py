@@ -169,6 +169,7 @@ async def get_admin_overview(
     flagged_posts = (await db.execute(select(func.count(Post.id)).where(Post.is_flagged == True))).scalar() or 0
 
     # Visitor and Activity Statistics (Сколько человек зашло)
+    active_filter = registered_filter
     now = datetime.now(timezone.utc)
     today_start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
     users_today = (await db.execute(select(func.count(User.id)).where(User.last_active >= today_start, active_filter))).scalar() or 0

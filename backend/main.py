@@ -183,6 +183,7 @@ import time
 import re
 from fastapi.responses import HTMLResponse
 
+@app.get("/")
 @app.get("/app")
 @app.get("/app/")
 @app.get("/app/index.html")
@@ -239,10 +240,6 @@ async def health_check():
         "server_time": datetime.now(timezone.utc).isoformat(),
         "platform": "Venstogram Engine 24/7"
     })
-
-@app.get("/")
-async def root():
-    return RedirectResponse(url="/app/")
 
 if __name__ == "__main__":
     import uvicorn

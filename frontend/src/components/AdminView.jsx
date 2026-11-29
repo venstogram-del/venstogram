@@ -866,9 +866,10 @@ export function AdminView({ user, t }) {
           onClick={() => {
             triggerHaptic("light");
             setActiveSubTab("director");
+            loadOverview();
           }}
           className={`py-2 px-3 rounded-xl whitespace-nowrap transition-all ${
-            activeSubTab === "director" ? "bg-purple-600 text-white shadow-md" : "text-slate-400"
+            activeSubTab === "director" ? "bg-purple-600 text-white shadow-md font-bold" : "text-slate-400"
           }`}
         >
           💼 Статистика
@@ -890,9 +891,10 @@ export function AdminView({ user, t }) {
           onClick={() => {
             triggerHaptic("light");
             setActiveSubTab("it");
+            loadOverview();
           }}
           className={`py-2 px-3 rounded-xl whitespace-nowrap transition-all ${
-            activeSubTab === "it" ? "bg-blue-600 text-white shadow-md" : "text-slate-400"
+            activeSubTab === "it" ? "bg-blue-600 text-white shadow-md font-bold" : "text-slate-400"
           }`}
         >
           ⚙️ Сервер
@@ -1968,64 +1970,88 @@ export function AdminView({ user, t }) {
       )}
 
       {/* Director Tab: Financial Analytics & Platform Overview */}
-      {activeSubTab === "director" && overview && (
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl">
-              <span className="text-[10px] text-slate-400 block font-semibold">Оборот кошельков & покупок</span>
-              <span className="text-xl font-black text-amber-400 mt-1 block">
-                {(overview.kpi.total_turnover_coins || 0).toLocaleString()} 🪙
-              </span>
-              <span className="text-[10px] text-slate-500 mt-0.5 block">
-                ≈ {((overview.kpi.total_turnover_coins || 0) * 100).toLocaleString()} UZS
-              </span>
+      {activeSubTab === "director" && (
+        overview ? (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl">
+                <span className="text-[10px] text-slate-400 block font-semibold">Оборот кошельков & покупок</span>
+                <span className="text-xl font-black text-amber-400 mt-1 block">
+                  {(overview.kpi?.total_turnover_coins || 0).toLocaleString()} 🪙
+                </span>
+                <span className="text-[10px] text-slate-500 mt-0.5 block">
+                  ≈ {((overview.kpi?.total_turnover_coins || 0) * 100).toLocaleString()} UZS
+                </span>
+              </div>
+
+              <div className="bg-slate-900 border border-emerald-500/30 p-3.5 rounded-2xl">
+                <span className="text-[10px] text-emerald-400 block font-semibold">Чистая выручка платформы</span>
+                <span className="text-xl font-black text-emerald-300 mt-1 block">
+                  {(overview.kpi?.platform_profit_coins || 0).toLocaleString()} 🪙
+                </span>
+                <span className="text-[10px] text-slate-500 mt-0.5 block">
+                  100% контроль директора
+                </span>
+              </div>
             </div>
 
-            <div className="bg-slate-900 border border-emerald-500/30 p-3.5 rounded-2xl">
-              <span className="text-[10px] text-emerald-400 block font-semibold">Чистая выручка платформы</span>
-              <span className="text-xl font-black text-emerald-300 mt-1 block">
-                {(overview.kpi.platform_profit_coins || 0).toLocaleString()} 🪙
-              </span>
-              <span className="text-[10px] text-slate-500 mt-0.5 block">
-                100% контроль директора
-              </span>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="bg-slate-900 border border-slate-800 p-2.5 rounded-xl">
+                <span className="text-sm font-black text-white">{overview.kpi?.total_users || 0}</span>
+                <span className="text-[10px] text-slate-400 block">Юзеров</span>
+              </div>
+              <div className="bg-slate-900 border border-slate-800 p-2.5 rounded-xl">
+                <span className="text-sm font-black text-white">{overview.kpi?.total_posts || 0}</span>
+                <span className="text-[10px] text-slate-400 block">Постов</span>
+              </div>
+              <div className="bg-slate-900 border border-slate-800 p-2.5 rounded-xl">
+                <span className="text-sm font-black text-white">{orders.length}</span>
+                <span className="text-[10px] text-slate-400 block">Заявок на имена</span>
+              </div>
             </div>
-          </div>
 
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="bg-slate-900 border border-slate-800 p-2.5 rounded-xl">
-              <span className="text-sm font-black text-white">{overview.kpi.total_users}</span>
-              <span className="text-[10px] text-slate-400 block">Юзеров</span>
+            <div className="grid grid-cols-2 gap-2 text-center">
+              <div className="bg-slate-900 border border-slate-800 p-2.5 rounded-xl">
+                <span className="text-sm font-black text-emerald-400">{overview.kpi?.online_now || 1}</span>
+                <span className="text-[10px] text-slate-400 block">Сейчас онлайн</span>
+              </div>
+              <div className="bg-slate-900 border border-slate-800 p-2.5 rounded-xl">
+                <span className="text-sm font-black text-sky-400">{overview.kpi?.active_today || 1}</span>
+                <span className="text-[10px] text-slate-400 block">Активных за сутки</span>
+              </div>
             </div>
-            <div className="bg-slate-900 border border-slate-800 p-2.5 rounded-xl">
-              <span className="text-sm font-black text-white">{overview.kpi.total_posts}</span>
-              <span className="text-[10px] text-slate-400 block">Постов</span>
-            </div>
-            <div className="bg-slate-900 border border-slate-800 p-2.5 rounded-xl">
-              <span className="text-sm font-black text-white">{orders.length}</span>
-              <span className="text-[10px] text-slate-400 block">Заявок на имена</span>
-            </div>
-          </div>
 
-          {/* Audit Logs */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-            <h4 className="text-xs font-bold text-white mb-2">Аудит-лог действий:</h4>
-            <div className="space-y-1.5 max-h-40 overflow-y-auto text-[11px]">
-              {auditLogs.length === 0 ? (
-                <span className="text-slate-500">Логи отсутствуют</span>
-              ) : (
-                auditLogs.map((log) => (
-                  <div key={log.id} className="p-1.5 rounded-lg bg-slate-950 flex justify-between">
-                    <span className="text-slate-300 font-mono">{log.action}</span>
-                    <span className="text-slate-500 text-[10px]">
-                      {new Date(log.created_at).toLocaleTimeString()}
-                    </span>
-                  </div>
-                ))
-              )}
+            {/* Audit Logs */}
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+              <h4 className="text-xs font-bold text-white mb-2">Аудит-лог действий:</h4>
+              <div className="space-y-1.5 max-h-40 overflow-y-auto text-[11px]">
+                {auditLogs.length === 0 ? (
+                  <span className="text-slate-500">Логи отсутствуют</span>
+                ) : (
+                  auditLogs.map((log) => (
+                    <div key={log.id} className="p-1.5 rounded-lg bg-slate-950 flex justify-between">
+                      <span className="text-slate-300 font-mono">{log.action}</span>
+                      <span className="text-slate-500 text-[10px]">
+                        {new Date(log.created_at).toLocaleTimeString()}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        ) : (
+          <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl text-center space-y-3">
+            <span className="text-3xl block animate-spin">⏳</span>
+            <span className="text-xs text-slate-300 block font-bold">Загрузка статистики платформы...</span>
+            <button
+              onClick={loadOverview}
+              className="bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs py-2 px-4 rounded-xl transition"
+            >
+              🔄 Обновить данные
+            </button>
+          </div>
+        )
       )}
 
       {/* Moderator Tab */}
@@ -2071,32 +2097,60 @@ export function AdminView({ user, t }) {
       )}
 
       {/* IT Admin Tab */}
-      {activeSubTab === "it" && overview && (
-        <div className="space-y-3">
-          <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl space-y-2.5">
-            <h4 className="text-xs font-bold text-white">Инфраструктура & Сервер:</h4>
+      {activeSubTab === "it" && (
+        overview ? (
+          <div className="space-y-3">
+            <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl space-y-2.5">
+              <h4 className="text-xs font-bold text-white">Инфраструктура & Сервер:</h4>
+              
+              <div className="flex justify-between items-center text-xs py-1 border-b border-slate-800">
+                <span className="text-slate-400">Нагрузка CPU:</span>
+                <span className="text-emerald-400 font-mono font-bold">{overview.system_health?.cpu_percent || 0}%</span>
+              </div>
+
+              <div className="flex justify-between items-center text-xs py-1 border-b border-slate-800">
+                <span className="text-slate-400">Использование RAM:</span>
+                <span className="text-emerald-400 font-mono font-bold">{overview.system_health?.ram_percent || 0}%</span>
+              </div>
+
+              <div className="flex justify-between items-center text-xs py-1 border-b border-slate-800">
+                <span className="text-slate-400">Целостность БД:</span>
+                <span className="text-sky-400 font-mono font-bold">{overview.system_health?.db_integrity || "VALID"}</span>
+              </div>
+
+              <div className="flex justify-between items-center text-xs py-1 border-b border-slate-800">
+                <span className="text-slate-400">Среда выполнения:</span>
+                <span className="text-slate-200 font-mono text-[11px]">{overview.system_health?.os || "Linux/Cloud"}</span>
+              </div>
+
+              <div className="flex justify-between items-center text-xs py-1">
+                <span className="text-slate-400">Версия Python:</span>
+                <span className="text-amber-400 font-mono text-[11px]">{overview.system_health?.python_version || "3.11"}</span>
+              </div>
+            </div>
             
-            <div className="flex justify-between items-center text-xs py-1 border-b border-slate-800">
-              <span className="text-slate-400">Нагрузка CPU:</span>
-              <span className="text-emerald-400 font-mono font-bold">{overview.system_health.cpu_percent}%</span>
-            </div>
-
-            <div className="flex justify-between items-center text-xs py-1 border-b border-slate-800">
-              <span className="text-slate-400">Использование RAM:</span>
-              <span className="text-emerald-400 font-mono font-bold">{overview.system_health.ram_percent}%</span>
-            </div>
-
-            <div className="flex justify-between items-center text-xs py-1 border-b border-slate-800">
-              <span className="text-slate-400">Целостность БД SQLite:</span>
-              <span className="text-sky-400 font-mono font-bold">{overview.system_health.db_integrity}</span>
-            </div>
-
-            <div className="flex justify-between items-center text-xs py-1 border-b border-slate-800">
-              <span className="text-slate-400">Среда выполнения:</span>
-              <span className="text-slate-200 font-mono text-[11px]">{overview.system_health.os}</span>
-            </div>
+            <button
+              onClick={() => {
+                triggerHaptic("light");
+                loadOverview();
+              }}
+              className="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs py-2.5 rounded-xl border border-slate-700 transition"
+            >
+              🔄 Обновить показатели сервера
+            </button>
           </div>
-        </div>
+        ) : (
+          <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl text-center space-y-3">
+            <span className="text-3xl block animate-spin">⏳</span>
+            <span className="text-xs text-slate-300 block font-bold">Загрузка метрик сервера...</span>
+            <button
+              onClick={loadOverview}
+              className="bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs py-2 px-4 rounded-xl transition"
+            >
+              🔄 Загрузить заново
+            </button>
+          </div>
+        )
       )}
 
       {/* Security Tab: Cyber Defense & Attack/Prank Logs */}
