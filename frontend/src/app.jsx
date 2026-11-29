@@ -210,35 +210,39 @@ export function App() {
         return;
       }
 
-      // Check account switch
+      // 1. Fast Cache Hydration: if user already has saved session, hydrate immediately
+      const savedToken = safeGetItem("vensto_token");
       const cachedUserStr = safeGetItem("vensto_cached_user");
       let cachedUser = null;
       if (cachedUserStr) {
-        try {
-          cachedUser = JSON.parse(cachedUserStr);
-        } catch (e) {}
+        try { cachedUser = JSON.parse(cachedUserStr); } catch (e) {}
       }
 
       // If user switched accounts in Telegram, wipe credentials of the other account!
       const cachedTgId = cachedUser?.telegram_id ? Number(cachedUser.telegram_id) : null;
       if (currentTgId && cachedTgId && cachedTgId !== currentTgId) {
-        console.log(`[Vensto Auth] Account switch: current TG ${currentTgId} != cached TG ${cachedTgId}. Resetting storage.`);
         safeRemoveItem("vensto_token");
         safeRemoveItem("vensto_cached_user");
         Api.setToken("");
         cachedUser = null;
       }
 
-      // 1. Check saved session JWT token from localStorage
-      const savedToken = safeGetItem("vensto_token");
       if (savedToken) {
+        Api.setToken(savedToken);
+        if (cachedUser && cachedUser.id) {
+          activeSessionUser = cachedUser;
+          setUser(cachedUser);
+          const isDirector = Number(cachedUser.telegram_id) === 1477103854;
+          if (isDirector || (Boolean(cachedUser.is_registered) && Boolean(cachedUser.has_password))) {
+            setIsRegistered(true);
+          }
+        }
+        // Verify token in background
         try {
-          Api.setToken(savedToken);
           const me = await Api.get("/auth/me");
           if (me && me.id) {
             const meTgId = me.telegram_id ? Number(me.telegram_id) : null;
             if (currentTgId && meTgId && meTgId !== currentTgId) {
-              console.warn(`[Vensto Auth] Token mismatch: belongs to ${meTgId}, but current TG is ${currentTgId}. Resetting.`);
               safeRemoveItem("vensto_token");
               safeRemoveItem("vensto_cached_user");
               Api.setToken("");
@@ -258,7 +262,6 @@ export function App() {
         } catch (meErr) {
           const status = meErr?.status;
           if (status === 401 || status === 403) {
-            console.warn("[Session token invalid or expired]", meErr);
             safeRemoveItem("vensto_token");
             safeRemoveItem("vensto_cached_user");
             Api.setToken("");
@@ -269,30 +272,24 @@ export function App() {
 
       // 2. Try Telegram WebApp initData HMAC authentication if no active user session
       if (!activeSessionUser && initData) {
-        for (let attempt = 0; attempt < 3; attempt++) {
-          try {
-            const authResult = await Api.post("/auth/telegram", { init_data: initData });
-            if (authResult && authResult.user) {
-              const authedUser = authResult.user;
-              if (Number(authedUser.telegram_id) !== 1477103854 && authedUser.role === "director") {
-                authedUser.role = "user";
+        try {
+          const authResult = await Api.post("/auth/telegram", { init_data: initData });
+          if (authResult && authResult.user) {
+            const authedUser = authResult.user;
+            if (Number(authedUser.telegram_id) !== 1477103854 && authedUser.role === "director") {
+              authedUser.role = "user";
+            }
+            Api.setToken(authResult.access_token);
+            safeSetItem("vensto_token", authResult.access_token);
+            activeSessionUser = authedUser;
+            try {
+              if (!window.__vensto_socket) {
+                new RealtimeSocket(authResult.access_token);
               }
-              Api.setToken(authResult.access_token);
-              safeSetItem("vensto_token", authResult.access_token);
-              activeSessionUser = authedUser;
-              try {
-                if (!window.__vensto_socket) {
-                  new RealtimeSocket(authResult.access_token);
-                }
-              } catch (wsErr) {}
-              break;
-            }
-          } catch (e) {
-            console.warn(`Telegram auth attempt ${attempt + 1} failed:`, e);
-            if (attempt < 2) {
-              await new Promise((r) => setTimeout(r, 1000));
-            }
+            } catch (wsErr) {}
           }
+        } catch (e) {
+          console.warn("Telegram auth error:", e);
         }
       }
 
@@ -304,7 +301,6 @@ export function App() {
         setUser(activeSessionUser);
 
         const isDirector = Number(activeSessionUser.telegram_id) === 1477103854;
-        // User must be Director OR have server-confirmed registration AND a password
         const isFullyRegistered = isDirector || (Boolean(activeSessionUser.is_registered) && Boolean(activeSessionUser.has_password));
 
         if (isFullyRegistered) {
@@ -312,8 +308,17 @@ export function App() {
           safeSetItem(`vensto_account_created_${activeSessionUser.id || 1}`, "true");
           safeSetItem(`vensto_has_pass_${activeSessionUser.id || 1}`, "true");
           setIsRegistered(true);
+          // Stream content in background for registered user
+          loadAllContent();
+          Api.get("/marketplace/pending-claims")
+            .then((claims) => {
+              if (claims?.unapplied_nicknames?.length > 0) {
+                setApprovedNicknameModal(claims.unapplied_nicknames[0]);
+              }
+            })
+            .catch(() => {});
         } else {
-          // Strictly force RegistrationModal
+          // Strictly force RegistrationModal without waiting for background content
           safeRemoveItem("vensto_cached_user");
           setIsRegistered(false);
           setEmailAuthMode("register");
@@ -356,17 +361,6 @@ export function App() {
         else if (startAppParam.startsWith("search")) setActiveTab("search");
         else if (startAppParam.includes("quest")) setFounderQuestOpen(true);
       }
-
-      // Load initial feed & stories & reels
-      loadAllContent();
-
-      // Check pending approved nickname claims
-      try {
-        const claims = await Api.get("/marketplace/pending-claims");
-        if (claims?.unapplied_nicknames?.length > 0) {
-          setApprovedNicknameModal(claims.unapplied_nicknames[0]);
-        }
-      } catch (e) {}
     } catch (err) {
       console.error("[authenticateUser fatal error]", err);
       setUser(null);
@@ -474,14 +468,14 @@ export function App() {
 
   if (loading) {
     return (
-      <div className="h-screen w-screen bg-slate-950 flex flex-col items-center justify-center text-white select-none">
-        <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-400 flex items-center justify-center font-black text-3xl shadow-2xl shadow-pink-500/40 animate-pulse">
+      <div className="h-screen w-screen bg-white flex flex-col items-center justify-center text-slate-900 select-none">
+        <div className="w-[68px] h-[68px] rounded-[22px] bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-400 flex items-center justify-center font-black text-3xl text-white shadow-xl shadow-pink-500/25">
           V
         </div>
-        <span className="text-sm text-slate-300 mt-4 font-bold tracking-wider uppercase">
-          Venstogram Mini App
+        <span className="text-base font-black text-slate-900 mt-4 tracking-wider uppercase">
+          Venstogram
         </span>
-        <span className="text-[11px] text-pink-400 mt-1 font-semibold animate-pulse">
+        <span className="text-xs text-pink-500 mt-1.5 font-semibold">
           Загрузка платформы...
         </span>
       </div>

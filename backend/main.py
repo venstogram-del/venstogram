@@ -132,6 +132,10 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+# Enable GZip compression for ultra-fast bundle and assets delivery (shrinks 1.2MB to ~200KB)
+from fastapi.middleware.gzip import GZipMiddleware
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
 # Enable CORS for Telegram WebApp and development environments
 app.add_middleware(
     CORSMiddleware,

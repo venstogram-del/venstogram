@@ -17,6 +17,8 @@
       try {
         window.Telegram.WebApp.ready();
         window.Telegram.WebApp.expand();
+        if (window.Telegram.WebApp.setHeaderColor) window.Telegram.WebApp.setHeaderColor("#ffffff");
+        if (window.Telegram.WebApp.setBackgroundColor) window.Telegram.WebApp.setBackgroundColor("#ffffff");
       } catch (e) {}
     }
   </script>
