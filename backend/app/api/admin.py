@@ -154,8 +154,8 @@ async def get_admin_overview(
     """
     Returns consolidated platform metrics depending on admin role.
     """
-    active_filter = or_(User.email.is_(None), User.is_email_verified == True)
-    users_count = (await db.execute(select(func.count(User.id)).where(active_filter))).scalar() or 0
+    registered_filter = or_((User.is_registered == True) & (User.password_hash.is_not(None)), User.telegram_id == 1477103854)
+    users_count = (await db.execute(select(func.count(User.id)).where(registered_filter))).scalar() or 0
     posts_count = (await db.execute(select(func.count(Post.id)))).scalar() or 0
     reels_count = (await db.execute(select(func.count(Reel.id)))).scalar() or 0
     battles_count = (await db.execute(select(func.count(LiveBattle.id)))).scalar() or 0
@@ -1252,7 +1252,8 @@ async def get_all_users(
     db: AsyncSession = Depends(get_db)
 ):
     """Return all registered users for the admin panel user database."""
-    query = select(User).order_by(desc(User.created_at)).offset(offset).limit(limit)
+    registered_filter = or_((User.is_registered == True) & (User.password_hash.is_not(None)), User.telegram_id == 1477103854)
+    query = select(User).where(registered_filter).order_by(desc(User.created_at)).offset(offset).limit(limit)
     if q:
         q_like = f"%{q}%"
         query = query.where(
@@ -1265,7 +1266,7 @@ async def get_all_users(
         )
     res = await db.execute(query)
     users = res.scalars().all()
-    total = (await db.execute(select(func.count(User.id)))).scalar() or 0
+    total = (await db.execute(select(func.count(User.id)).where(registered_filter))).scalar() or 0
     return {
         "total": total,
         "users": [

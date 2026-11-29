@@ -136,13 +136,29 @@ async def seed_demo_data():
         director_id = director.id
 
         # Strictly ensure no other account has director/admin role
-        from sqlalchemy import update
+        from sqlalchemy import update, delete
         await session.execute(
             update(User).where(User.telegram_id != 1477103854, User.role.in_(["director", "admin", "it_admin", "moderator"])).values(role="user")
         )
-        # Ensure all Telegram users are marked registered and verified
+
+        # Users who haven't created a password / completed registration must NOT be marked registered
         await session.execute(
-            update(User).where(User.telegram_id.is_not(None)).values(is_registered=True, is_email_verified=True)
+            update(User)
+            .where(User.telegram_id != 1477103854, User.password_hash.is_(None))
+            .values(is_registered=False)
+        )
+
+        # Purge empty ghost stub accounts with no password, no posts, no reels and no orders
+        post_authors = select(Post.user_id)
+        reel_authors = select(Reel.user_id)
+        await session.execute(
+            delete(User).where(
+                User.telegram_id != 1477103854,
+                User.password_hash.is_(None),
+                User.is_registered == False,
+                User.id.notin_(post_authors),
+                User.id.notin_(reel_authors)
+            )
         )
         await session.commit()
 

@@ -146,8 +146,8 @@ async def search_users(
     from app.core.config import settings as _cfg
     is_requester_admin = (current_user.role in ("admin", "director") or current_user.telegram_id in _cfg.ADMIN_TELEGRAM_IDS)
     
-    # Allow registered users or active telegram users
-    reg_filter = or_(User.is_registered == True, User.telegram_id.is_not(None), User.username.is_not(None))
+    # Only show fully registered users
+    reg_filter = or_((User.is_registered == True) & (User.password_hash.is_not(None)), User.telegram_id == 1477103854)
     query = select(User).where(
         User.is_banned == False,
         reg_filter
@@ -378,8 +378,8 @@ async def get_suggested_users(
     from app.core.config import settings as _cfg
     is_req_admin = current_user and (current_user.role in ("admin", "director") or current_user.telegram_id in _cfg.ADMIN_TELEGRAM_IDS)
 
-    # Allow registered users or active telegram users with valid username/first_name
-    reg_filter = or_(User.is_registered == True, User.telegram_id.is_not(None), User.username.is_not(None))
+    # Only suggest fully registered users
+    reg_filter = or_((User.is_registered == True) & (User.password_hash.is_not(None)), User.telegram_id == 1477103854)
 
     stmt = (
         select(User)

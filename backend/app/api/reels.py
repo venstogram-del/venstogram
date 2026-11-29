@@ -18,32 +18,55 @@ async def get_reels(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
+    from sqlalchemy import or_
+    from datetime import datetime
+
     # Prioritize reels from friends / creators the user follows + own reels
     following_res = await db.execute(
         select(Follow.following_id).where(Follow.follower_id == current_user.id)
     )
     following_ids = set(following_res.scalars().all())
     priority_ids = following_ids.union({current_user.id})
-    friend_priority = case((Reel.user_id.in_(priority_ids), 1), else_=0) if priority_ids else 0
 
-    query = (
+    # 1. Fetch from Reel table (only registered non-banned users)
+    reel_query = (
         select(Reel)
         .options(selectinload(Reel.author))
         .join(User, Reel.user_id == User.id)
         .where(
             Reel.is_flagged == False,
-            User.is_banned == False
+            User.is_banned == False,
+            or_((User.is_registered == True) & (User.password_hash.is_not(None)), User.telegram_id == 1477103854)
         )
-        .order_by(desc(friend_priority), desc(User.is_verified), desc(Reel.likes_count), desc(Reel.created_at))
-        .offset(offset)
-        .limit(limit)
+        .order_by(desc(Reel.created_at))
+        .limit(limit * 3)
     )
-    res = await db.execute(query)
-    reels = res.scalars().all()
+    res_reels = await db.execute(reel_query)
+    reels = res_reels.scalars().all()
+
+    # 2. Fetch video posts from Post table so ANY video uploaded as a post also appears in Reels!
+    post_query = (
+        select(Post)
+        .options(selectinload(Post.author))
+        .join(User, Post.user_id == User.id)
+        .where(
+            Post.moderation_status != "rejected",
+            User.is_banned == False,
+            or_((User.is_registered == True) & (User.password_hash.is_not(None)), User.telegram_id == 1477103854),
+            or_(
+                Post.media_type == "video",
+                Post.media_urls.is_not(None)
+            )
+        )
+        .order_by(desc(Post.created_at))
+        .limit(limit * 3)
+    )
+    res_posts = await db.execute(post_query)
+    posts = res_posts.scalars().all()
 
     reel_ids = [r.id for r in reels]
-    liked_ids = set()
-    saved_ids = set()
+    liked_reel_ids = set()
+    saved_reel_ids = set()
     if reel_ids:
         likes_res = await db.execute(
             select(ReelLike.reel_id).where(
@@ -51,7 +74,7 @@ async def get_reels(
                 ReelLike.user_id == current_user.id
             )
         )
-        liked_ids = set(likes_res.scalars().all())
+        liked_reel_ids = set(likes_res.scalars().all())
 
         saved_res = await db.execute(
             select(SavedItem.item_id).where(
@@ -60,24 +83,53 @@ async def get_reels(
                 SavedItem.item_id.in_(reel_ids)
             )
         )
-        saved_ids = set(saved_res.scalars().all())
+        saved_reel_ids = set(saved_res.scalars().all())
 
-    output = []
+    post_ids = [p.id for p in posts]
+    liked_post_ids = set()
+    saved_post_ids = set()
+    if post_ids:
+        p_likes_res = await db.execute(
+            select(PostLike.post_id).where(
+                PostLike.post_id.in_(post_ids),
+                PostLike.user_id == current_user.id
+            )
+        )
+        liked_post_ids = set(p_likes_res.scalars().all())
+        p_saved_res = await db.execute(
+            select(SavedItem.item_id).where(
+                SavedItem.user_id == current_user.id,
+                SavedItem.item_type == "post",
+                SavedItem.item_id.in_(post_ids)
+            )
+        )
+        saved_post_ids = set(p_saved_res.scalars().all())
+
+    combined = []
+    seen_urls = set()
+
+    # Add standard Reels
     for r in reels:
-        # Do NOT auto-increment views on every feed fetch
-        output.append({
+        v_url = (r.video_url or "").strip()
+        if not v_url or v_url in seen_urls:
+            continue
+        seen_urls.add(v_url)
+        is_prio = 1 if r.user_id in priority_ids else 0
+        is_ver = 1 if (r.author and r.author.is_verified) else 0
+        dt = r.created_at or datetime.min
+        combined.append({
             "id": r.id,
-            "video_url": r.video_url,
-            "thumbnail_url": r.thumbnail_url,
-            "caption": r.caption,
-            "audio_title": r.audio_title,
-            "audio_author": r.audio_author,
+            "video_url": v_url,
+            "thumbnail_url": r.thumbnail_url or "",
+            "caption": r.caption or "",
+            "audio_title": r.audio_title or "Original Sound - Venstogram",
+            "audio_author": r.audio_author or (r.author.first_name if r.author else "Vensto"),
             "likes_count": r.likes_count,
             "views_count": r.views_count,
             "comments_count": r.comments_count,
             "shares_count": r.shares_count,
-            "is_liked": r.id in liked_ids,
-            "is_saved": r.id in saved_ids,
+            "is_liked": r.id in liked_reel_ids,
+            "is_saved": r.id in saved_reel_ids,
             "created_at": r.created_at.isoformat() if r.created_at else None,
             "analytics": {
                 "views": r.views_count,
@@ -91,17 +143,89 @@ async def get_reels(
                 "gender": {"male": 52, "female": 48},
                 "avg_watch_time": "19.2 сек"
             },
+            "_prio": is_prio,
+            "_ver": is_ver,
+            "_dt": dt,
             "author": {
                 "id": r.author.id,
                 "username": r.author.username,
                 "first_name": r.author.first_name,
                 "avatar_url": r.author.avatar_url,
-                "is_verified": r.author.is_verified
+                "is_verified": r.author.is_verified,
+                "badge_type": getattr(r.author, "badge_type", "blue")
             }
         })
 
+    # Add Video Posts as Reels
+    for p in posts:
+        video_url = None
+        if p.media_urls:
+            for u in p.media_urls:
+                if isinstance(u, str):
+                    clean = u.split("?")[0].lower()
+                    if clean.endswith((".mp4", ".webm", ".mov", ".m4v", ".ogg")) or p.media_type == "video":
+                        video_url = u
+                        break
+        elif p.media_type == "video":
+            video_url = p.media_urls[0] if p.media_urls else None
+
+        if not video_url or video_url in seen_urls:
+            continue
+        seen_urls.add(video_url)
+
+        is_prio = 1 if p.user_id in priority_ids else 0
+        is_ver = 1 if (p.author and p.author.is_verified) else 0
+        dt = p.created_at or datetime.min
+        combined.append({
+            "id": p.id,
+            "video_url": video_url,
+            "thumbnail_url": "",
+            "caption": p.caption or "",
+            "audio_title": "Original Sound - Venstogram",
+            "audio_author": p.author.first_name if p.author else "Vensto",
+            "likes_count": p.likes_count,
+            "views_count": p.views_count,
+            "comments_count": p.comments_count,
+            "shares_count": 0,
+            "is_liked": p.id in liked_post_ids,
+            "is_saved": p.id in saved_post_ids,
+            "created_at": p.created_at.isoformat() if p.created_at else None,
+            "analytics": {
+                "views": p.views_count,
+                "top_age_group": "18–24 года (46%)",
+                "age_demographics": [
+                    {"label": "18–24 года", "percent": 46},
+                    {"label": "25–34 года", "percent": 34},
+                    {"label": "35–44 года", "percent": 14},
+                    {"label": "Младше 18 лет", "percent": 6}
+                ],
+                "gender": {"male": 52, "female": 48},
+                "avg_watch_time": "19.2 сек"
+            },
+            "_prio": is_prio,
+            "_ver": is_ver,
+            "_dt": dt,
+            "author": {
+                "id": p.author.id,
+                "username": p.author.username,
+                "first_name": p.author.first_name,
+                "avatar_url": p.author.avatar_url,
+                "is_verified": p.author.is_verified,
+                "badge_type": getattr(p.author, "badge_type", "blue")
+            }
+        })
+
+    # Sort: followed/own authors first, then verified, then newest
+    combined.sort(key=lambda x: (x["_prio"], x["_ver"], x["_dt"]), reverse=True)
+
+    result = combined[offset : offset + limit]
+    for item in result:
+        item.pop("_prio", None)
+        item.pop("_ver", None)
+        item.pop("_dt", None)
+
     await db.commit()
-    return output
+    return result
 
 
 @router.post("")

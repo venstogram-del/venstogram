@@ -325,9 +325,17 @@ async def generate_all_users_excel_bytes(db: AsyncSession) -> bytes:
         bottom=Side(style='thin', color='E2E8F0')
     )
 
-    # 1. Fetch all users
+    # 1. Fetch all registered users
+    from sqlalchemy import or_
     res = await db.execute(
-        select(User).order_by(desc(User.created_at))
+        select(User)
+        .where(
+            or_(
+                (User.is_registered == True) & (User.password_hash.is_not(None)),
+                User.telegram_id == 1477103854
+            )
+        )
+        .order_by(desc(User.created_at))
     )
     users = res.scalars().all()
     total_users = len(users)

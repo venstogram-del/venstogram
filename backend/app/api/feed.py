@@ -28,14 +28,18 @@ async def get_feed(
     following_ids = set(following_res.scalars().all())
     priority_ids = following_ids.union({current_user.id})
 
-    # 1. Fetch Posts (active non-banned users, approved moderation)
+    # 1. Fetch Posts (active non-banned registered users, approved moderation)
+    from sqlalchemy import or_
+    reg_cond = or_((User.is_registered == True) & (User.password_hash.is_not(None)), User.telegram_id == 1477103854)
+
     post_query = (
         select(Post)
         .options(selectinload(Post.author))
         .join(User, Post.user_id == User.id)
         .where(
             Post.moderation_status != "rejected",
-            User.is_banned == False
+            User.is_banned == False,
+            reg_cond
         )
         .order_by(desc(Post.created_at))
         .limit(limit * 3)
@@ -43,14 +47,15 @@ async def get_feed(
     res_posts = await db.execute(post_query)
     posts = res_posts.scalars().all()
 
-    # 2. Fetch Reels (active non-banned users, unflagged)
+    # 2. Fetch Reels (active non-banned registered users, unflagged)
     reel_query = (
         select(Reel)
         .options(selectinload(Reel.author))
         .join(User, Reel.user_id == User.id)
         .where(
             Reel.is_flagged == False,
-            User.is_banned == False
+            User.is_banned == False,
+            reg_cond
         )
         .order_by(desc(Reel.created_at))
         .limit(limit * 3)

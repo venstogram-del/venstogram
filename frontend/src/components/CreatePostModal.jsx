@@ -141,6 +141,22 @@ export function CreatePostModal({ t, onClose, onPostCreated, dataSaver }) {
             comments_count: 0
           };
         }
+
+        // Also create a post record so this video appears instantly in feed and reels everywhere
+        try {
+          const postRes = await Api.post("/posts", {
+            caption,
+            media_urls: [uploadRes.url],
+            media_type: "video",
+            location: location.trim(),
+            hashtags
+          });
+          if (postRes && postRes.post) {
+            createdPost = postRes.post;
+          }
+        } catch (pErr) {
+          console.warn("Video post creation mirror notice:", pErr);
+        }
       } else {
         const postRes = await Api.post("/posts", {
           caption,

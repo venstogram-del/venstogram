@@ -432,30 +432,37 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
               handleDoubleTap(post);
             }}
           >
-            {post.media_urls && post.media_urls[0] ? (
-              isVideoMedia(post.media_urls[0], post.media_type) ? (
-                <div className="w-full h-full bg-black flex items-center justify-center">
-                  <video
-                    src={post.media_urls[0]}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    className="w-full h-full object-contain"
-                  />
-                </div>
-              ) : (
+            {(() => {
+              const mediaSrc = (post.media_urls && post.media_urls[0]) || post.video_url || "";
+              if (!mediaSrc) {
+                return (
+                  <div className="w-full h-full flex items-center justify-center text-slate-400">
+                    <span>Медиа недоступно</span>
+                  </div>
+                );
+              }
+              if (isVideoMedia(mediaSrc, post.media_type) || post.item_type === "reel") {
+                return (
+                  <div className="w-full h-full bg-black flex items-center justify-center">
+                    <video
+                      src={mediaSrc}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                );
+              }
+              return (
                 <img
-                  src={post.media_urls[0]}
+                  src={mediaSrc}
                   alt="Post content"
                   className="w-full h-full object-cover"
                   loading="lazy"
                 />
-              )
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-slate-400">
-                <span>Медиа недоступно</span>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Double Tap Heart Animation */}
             {animatingHeartPostId === post.id && (
