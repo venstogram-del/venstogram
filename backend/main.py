@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
 from app.database.init_db import init_models, seed_demo_data
 from app.api import (
-    auth, feed, stories, reels, battles,
+    auth, feed, stories, reels,
     chat, wallet, marketplace, admin, upload, users, reviews
 )
 from app.websocket import endpoints as ws_endpoints
@@ -211,7 +211,6 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(feed.router, prefix="/api")
 app.include_router(stories.router, prefix="/api")
 app.include_router(reels.router, prefix="/api")
-app.include_router(battles.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
 app.include_router(wallet.router, prefix="/api")
 app.include_router(marketplace.router, prefix="/api")

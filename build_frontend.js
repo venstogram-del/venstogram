@@ -22,7 +22,6 @@ const files = [
   'components/FeedView.jsx',
   'components/SearchView.jsx',
   'components/ReelsView.jsx',
-  'components/BattlesView.jsx',
   'components/ChatView.jsx',
   'components/MarketplaceView.jsx',
   'components/WalletModal.jsx',

@@ -20,67 +20,6 @@ export function WalletModal({ user, t, onClose, onUpdateUser }) {
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [submittedOrder, setSubmittedOrder] = useState(null);
 
-  // Withdraw State
-  const [withdrawAmountUzs, setWithdrawAmountUzs] = useState(50000);
-  const [withdrawCardNumber, setWithdrawCardNumber] = useState("");
-  const [withdrawRecipientName, setWithdrawRecipientName] = useState("");
-  const [withdrawPin, setWithdrawPin] = useState("");
-  const [submittingWithdraw, setSubmittingWithdraw] = useState(false);
-
-  const handleRequestWithdraw = async (e) => {
-    e.preventDefault();
-    const cleanCard = withdrawCardNumber.replace(/\s+/g, "");
-    if (!cleanCard || cleanCard.length < 16) {
-      triggerHaptic("error");
-      alert("Пожалуйста, введите корректный 16-значный номер карты (Uzcard / Humo / Visa).");
-      return;
-    }
-    if (!withdrawRecipientName.trim()) {
-      triggerHaptic("error");
-      alert("Пожалуйста, укажите имя и фамилию получателя.");
-      return;
-    }
-    const amountVal = Number(withdrawAmountUzs);
-    if (!amountVal || amountVal < 10000) {
-      triggerHaptic("error");
-      alert("Минимальная сумма для вывода: 10 000 UZS.");
-      return;
-    }
-    const coinsNeeded = Math.ceil(amountVal / 100);
-    if ((user?.wallet_coins || 0) < coinsNeeded) {
-      triggerHaptic("error");
-      alert(`Недостаточно монет на балансе! Для вывода ${amountVal.toLocaleString()} UZS требуется ${coinsNeeded} монет.`);
-      return;
-    }
-
-    setSubmittingWithdraw(true);
-    triggerHaptic("medium");
-    try {
-      const res = await Api.post("/wallet/withdraw", {
-        amount_uzs: amountVal,
-        card_number: cleanCard,
-        recipient_name: withdrawRecipientName.trim(),
-        pin: withdrawPin.trim() || "0000"
-      });
-      triggerHaptic("success");
-      SoundEngine.playCoin();
-      alert(res.message || "Заявка на вывод успешно принята в обработку!");
-      if (typeof onUpdateUser === "function") {
-        onUpdateUser({ ...user, wallet_coins: res.remaining_coins });
-      }
-      setWithdrawCardNumber("");
-      setWithdrawRecipientName("");
-      setWithdrawPin("");
-      loadTransactions();
-      setActiveTab("history");
-    } catch (err) {
-      triggerHaptic("error");
-      alert("Ошибка оформления вывода: " + (err.message || "Проверьте данные"));
-    } finally {
-      setSubmittingWithdraw(false);
-    }
-  };
-
   useEffect(() => {
     // If biometric enabled, auto prompt
     if (!isUnlocked && user.biometric_enabled) {
@@ -228,34 +167,20 @@ export function WalletModal({ user, t, onClose, onUpdateUser }) {
               </div>
             </div>
 
-            {/* Sub-tabs: Topup, Withdraw, History */}
-            <div className="grid grid-cols-3 gap-1.5">
+            {/* Sub-tabs: Topup and History */}
+            <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => {
                   triggerHaptic("light");
                   setActiveTab("topup");
                 }}
-                className={`py-2 px-1 rounded-xl text-[11px] font-bold transition-all border text-center ${
+                className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
                   activeTab === "topup"
                     ? "bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-500/20"
                     : "bg-slate-800 text-slate-300 border-slate-700"
                 }`}
               >
-                ➕ Пополнить
-              </button>
-
-              <button
-                onClick={() => {
-                  triggerHaptic("light");
-                  setActiveTab("withdraw");
-                }}
-                className={`py-2 px-1 rounded-xl text-[11px] font-bold transition-all border text-center ${
-                  activeTab === "withdraw"
-                    ? "bg-amber-600 text-white border-amber-500 shadow-md shadow-amber-500/20"
-                    : "bg-slate-800 text-slate-300 border-slate-700"
-                }`}
-              >
-                💸 Вывод
+                ➕ Пополнить баланс
               </button>
 
               <button
@@ -264,13 +189,13 @@ export function WalletModal({ user, t, onClose, onUpdateUser }) {
                   setActiveTab("history");
                   loadTransactions();
                 }}
-                className={`py-2 px-1 rounded-xl text-[11px] font-bold transition-all border text-center ${
+                className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
                   activeTab === "history"
                     ? "bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-500/20"
                     : "bg-slate-800 text-slate-300 border-slate-700"
                 }`}
               >
-                📋 История
+                📋 История транзакций
               </button>
             </div>
 
@@ -443,116 +368,6 @@ export function WalletModal({ user, t, onClose, onUpdateUser }) {
                   </>
                 )}
               </div>
-            )}
-
-            {/* Withdraw View */}
-            {activeTab === "withdraw" && (
-              <form onSubmit={handleRequestWithdraw} className="space-y-3 bg-slate-950/70 p-4 rounded-2xl border border-slate-800 animate-in fade-in">
-                <div className="flex justify-between items-center bg-slate-900/80 p-2.5 rounded-xl border border-slate-800">
-                  <span className="text-[11px] text-slate-400">Доступно к выводу:</span>
-                  <span className="text-xs font-black text-amber-400">
-                    {(user?.wallet_coins || 0).toLocaleString()} 🪙 ≈ {((user?.wallet_coins || 0) * 100).toLocaleString()} UZS
-                  </span>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-bold text-slate-300 block mb-1">
-                    Сумма вывода (UZS):
-                  </label>
-                  <div className="grid grid-cols-3 gap-1.5 mb-2">
-                    {[50000, 100000, 250000, 500000, 1000000, 2500000].map((amt) => (
-                      <button
-                        key={amt}
-                        type="button"
-                        onClick={() => setWithdrawAmountUzs(amt)}
-                        className={`py-1.5 px-1 rounded-lg text-[10px] font-bold border transition ${
-                          withdrawAmountUzs === amt
-                            ? "bg-amber-600/30 text-amber-300 border-amber-500"
-                            : "bg-slate-900 text-slate-400 border-slate-800"
-                        }`}
-                      >
-                        {amt.toLocaleString()} UZS
-                      </button>
-                    ))}
-                  </div>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      min="10000"
-                      step="5000"
-                      value={withdrawAmountUzs}
-                      onChange={(e) => setWithdrawAmountUzs(Number(e.target.value))}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-amber-500"
-                      placeholder="Сумма в сумах..."
-                    />
-                    <span className="absolute right-3 top-2 text-[10px] text-slate-400">
-                      = {Math.ceil(Number(withdrawAmountUzs || 0) / 100)} 🪙
-                    </span>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-bold text-slate-300 block mb-1">
-                    Номер карты (Uzcard / Humo / Visa):
-                  </label>
-                  <input
-                    type="text"
-                    maxLength="19"
-                    value={withdrawCardNumber}
-                    onChange={(e) => {
-                      const v = e.target.value.replace(/\D/g, "").slice(0, 16);
-                      const formatted = v.match(/.{1,4}/g)?.join(" ") || v;
-                      setWithdrawCardNumber(formatted);
-                    }}
-                    placeholder="8600 0000 0000 0000"
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white tracking-widest focus:outline-none focus:border-amber-500"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-bold text-slate-300 block mb-1">
-                    ФИО получателя карты:
-                  </label>
-                  <input
-                    type="text"
-                    value={withdrawRecipientName}
-                    onChange={(e) => setWithdrawRecipientName(e.target.value)}
-                    placeholder="Например: ISLOMBEK KARIMOV"
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500 uppercase"
-                    required
-                  />
-                </div>
-
-                {user?.has_pin && (
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-300 block mb-1">
-                      PIN-код кошелька для подтверждения:
-                    </label>
-                    <input
-                      type="password"
-                      maxLength="8"
-                      value={withdrawPin}
-                      onChange={(e) => setWithdrawPin(e.target.value)}
-                      placeholder="Введите ваш PIN"
-                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-center tracking-widest text-white focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
-                )}
-
-                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[10px] text-amber-300 flex items-start space-x-2">
-                  <span>⚡</span>
-                  <span>Вывод средств обрабатывается автоматически на карты Узбекистана (Uzcard, Humo) в течение 5–15 минут.</span>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={submittingWithdraw}
-                  className="w-full bg-gradient-to-r from-amber-600 to-orange-500 hover:from-amber-500 hover:to-orange-400 text-white font-black py-3 rounded-xl text-xs shadow-lg shadow-amber-600/30 transition-all active:scale-98 disabled:opacity-50"
-                >
-                  {submittingWithdraw ? "Обработка заявки..." : `Вывести ${Number(withdrawAmountUzs || 0).toLocaleString()} UZS`}
-                </button>
-              </form>
             )}
 
             {/* History View */}

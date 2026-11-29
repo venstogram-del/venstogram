@@ -101,45 +101,14 @@ async def topup_balance(
 
 
 @router.post("/withdraw")
-async def request_withdrawal(
-    req: WithdrawRequest,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
+async def request_withdrawal():
     """
-    Submits a withdrawal request to Uzbek local card (Uzcard/Humo/Visa/Mastercard) with PIN verification.
+    Withdrawals to external cards are disabled by platform policy.
     """
-    # 1. Verify PIN if set
-    if current_user.wallet_pin and current_user.wallet_pin != req.pin:
-        raise HTTPException(status_code=400, detail="Неверный PIN-код подтверждения")
-
-    # 2. Check balance in UZS
-    # Coins can be converted to UZS or direct UZS balance
-    coins_equivalent = int(req.amount_uzs / settings.COIN_PRICE_UZS)
-    
-    if current_user.wallet_coins < coins_equivalent:
-        raise HTTPException(status_code=400, detail="Недостаточно средств на балансе для вывода")
-
-    # Deduct coins
-    current_user.wallet_coins -= coins_equivalent
-
-    tx = Transaction(
-        user_id=current_user.id,
-        type="withdrawal",
-        amount_coins=-coins_equivalent,
-        amount_uzs=req.amount_uzs,
-        payment_method="bank_card",
-        status="pending",
-        description=f"Заявка на вывод: {req.amount_uzs:,.0f} UZS на карту {req.card_number[:4]}****{req.card_number[-4:]} ({req.recipient_name})"
+    raise HTTPException(
+        status_code=400,
+        detail="Вывод средств на банковские карты правилами платформы не предусмотрен. Все средства используются для покупки премиум-услуг внутри сервиса."
     )
-    db.add(tx)
-    await db.commit()
-
-    return {
-        "status": "ok",
-        "remaining_coins": current_user.wallet_coins,
-        "message": f"Заявка на вывод {req.amount_uzs:,.0f} UZS принята в обработку."
-    }
 
 
 @router.get("/transactions")

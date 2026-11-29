@@ -6,7 +6,7 @@ import os, sys, psutil, platform
 from datetime import datetime, timezone, timedelta
 from app.database.session import get_db
 from app.models.entities import (
-    User, Post, Reel, LiveBattle, BattleGift,
+    User, Post, Reel,
     ContentReport, Transaction, AdminAuditLog, CoinOrder, Message, PlatformReview
 )
 from app.core.config import settings
@@ -158,11 +158,11 @@ async def get_admin_overview(
     users_count = (await db.execute(select(func.count(User.id)).where(registered_filter))).scalar() or 0
     posts_count = (await db.execute(select(func.count(Post.id)))).scalar() or 0
     reels_count = (await db.execute(select(func.count(Reel.id)))).scalar() or 0
-    battles_count = (await db.execute(select(func.count(LiveBattle.id)))).scalar() or 0
     
-    # Financial metrics for Director
-    total_gift_coins = (await db.execute(select(func.sum(BattleGift.cost_coins)))).scalar() or 0
-    platform_revenue_coins = (await db.execute(select(func.sum(BattleGift.platform_share)))).scalar() or 0
+    # Financial metrics for Director based on transactions and wallet turnover
+    turnover_res = await db.execute(select(func.sum(func.abs(Transaction.amount_coins))))
+    total_gift_coins = turnover_res.scalar() or 0
+    platform_revenue_coins = int(total_gift_coins * 0.4)
     
     # Moderation metrics
     pending_reports = (await db.execute(select(func.count(ContentReport.id)).where(ContentReport.status == "pending"))).scalar() or 0
@@ -204,7 +204,6 @@ async def get_admin_overview(
             "new_users_today": new_users_today,
             "total_posts": posts_count,
             "total_reels": reels_count,
-            "total_battles": battles_count,
             "total_turnover_coins": total_gift_coins,
             "platform_profit_coins": platform_revenue_coins,
             "pending_reports_count": pending_reports,
