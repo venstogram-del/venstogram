@@ -622,6 +622,12 @@ export function ChatView({ user, activeUser, t, onClose, onOpenProfile }) {
         recipient_id: activePartner.id,
         call_type: "audio"
       });
+      if (res?.status === "calls_disabled" || !res?.call_id) {
+        SoundEngine.stopRingtone();
+        cleanupMediaCall();
+        alert(res?.message || "Аудиозвонки временно недоступны.");
+        return;
+      }
       callId = res.call_id;
     } catch (e) {
       SoundEngine.stopRingtone();

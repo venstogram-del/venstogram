@@ -130,7 +130,11 @@ async def place_bid(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    res = await db.execute(select(UsernameListing).where(UsernameListing.id == listing_id))
+    res = await db.execute(
+        select(UsernameListing)
+        .options(selectinload(UsernameListing.seller))
+        .where(UsernameListing.id == listing_id)
+    )
     listing = res.scalars().first()
     if not listing:
         raise HTTPException(status_code=404, detail="Listing not found")
@@ -150,6 +154,8 @@ async def place_bid(
     if req.bid_coins >= listing.buyout_price_coins:
         listing.is_sold = True
         current_user.wallet_coins -= req.bid_coins
+        if listing.seller:
+            listing.seller.wallet_coins += int(req.bid_coins * 0.9)
         current_user.username = listing.username # Assign new username
         
         tx = Transaction(
@@ -175,7 +181,11 @@ async def buyout_username(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    res = await db.execute(select(UsernameListing).where(UsernameListing.id == listing_id))
+    res = await db.execute(
+        select(UsernameListing)
+        .options(selectinload(UsernameListing.seller))
+        .where(UsernameListing.id == listing_id)
+    )
     listing = res.scalars().first()
     if not listing or listing.is_sold:
         raise HTTPException(status_code=400, detail="Лот недоступен для покупки")
@@ -185,7 +195,8 @@ async def buyout_username(
 
     # Transfer coins
     current_user.wallet_coins -= listing.buyout_price_coins
-    listing.seller.wallet_coins += int(listing.buyout_price_coins * 0.9) # 10% marketplace fee
+    if listing.seller:
+        listing.seller.wallet_coins += int(listing.buyout_price_coins * 0.9) # 10% marketplace fee
     listing.is_sold = True
     listing.highest_bidder_id = current_user.id
     current_user.username = listing.username

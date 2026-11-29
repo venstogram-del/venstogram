@@ -45,9 +45,21 @@ async def get_current_user(
             detail="Invalid or expired authentication token"
         )
     
-    telegram_id = int(payload["sub"])
-    res = await db.execute(select(User).where(User.telegram_id == telegram_id))
-    user = res.scalars().first()
+    from sqlalchemy import or_
+    sub_raw = str(payload.get("sub", "")).strip()
+    user = None
+    if sub_raw.isdigit():
+        sub_int = int(sub_raw)
+        res = await db.execute(
+            select(User).where(or_(User.telegram_id == sub_int, User.id == sub_int))
+        )
+        user = res.scalars().first()
+    elif sub_raw:
+        res = await db.execute(
+            select(User).where(or_(User.username == sub_raw, User.email == sub_raw))
+        )
+        user = res.scalars().first()
+
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -76,12 +88,20 @@ async def get_current_user_optional(
     payload = decode_access_token(raw_token)
     if not payload or "sub" not in payload:
         return None
-    try:
-        telegram_id = int(payload["sub"])
-    except (ValueError, TypeError):
-        return None
-    res = await db.execute(select(User).where(User.telegram_id == telegram_id))
-    user = res.scalars().first()
+    from sqlalchemy import or_
+    sub_raw = str(payload.get("sub", "")).strip()
+    user = None
+    if sub_raw.isdigit():
+        sub_int = int(sub_raw)
+        res = await db.execute(
+            select(User).where(or_(User.telegram_id == sub_int, User.id == sub_int))
+        )
+        user = res.scalars().first()
+    elif sub_raw:
+        res = await db.execute(
+            select(User).where(or_(User.username == sub_raw, User.email == sub_raw))
+        )
+        user = res.scalars().first()
     return user
 
 async def get_admin_user(current_user: User = Depends(get_current_user)) -> User:
