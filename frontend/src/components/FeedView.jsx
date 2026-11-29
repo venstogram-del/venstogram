@@ -228,17 +228,27 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
     }
   };
 
-  const handleDeletePost = async (postId) => {
+  const handleDeletePost = async (targetPost) => {
+    const postId = typeof targetPost === "object" ? targetPost.id : targetPost;
+    const itemType = typeof targetPost === "object" ? (targetPost.item_type || "post") : "post";
     const confirmed = await safeConfirm("Вы действительно хотите удалить эту публикацию?");
     if (!confirmed) return;
     triggerHaptic("heavy");
     try {
-      try {
-        await Api.delete(`/posts/${postId}`);
-      } catch (e) {
-        await Api.delete(`/reels/${postId}`);
+      if (itemType === "reel") {
+        try {
+          await Api.delete(`/reels/${postId}`);
+        } catch (e) {
+          await Api.delete(`/posts/${postId}`);
+        }
+      } else {
+        try {
+          await Api.delete(`/posts/${postId}`);
+        } catch (e) {
+          await Api.delete(`/reels/${postId}`);
+        }
       }
-      setPosts((prev) => prev.filter((p) => p.id !== postId));
+      setPosts((prev) => prev.filter((p) => !(p.id === postId && (p.item_type || "post") === itemType)));
       if (inspectPost && inspectPost.id === postId) {
         setInspectPost(null);
       }
@@ -356,7 +366,7 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
       )}
 
       {posts.map((post, index) => (
-        <React.Fragment key={post.id}>
+        <React.Fragment key={`${post.item_type || 'post'}_${post.id}`}>
           <article className="bg-white border-b border-slate-100 pb-4">
             {/* Post Header */}
             <div className="flex items-center justify-between px-4 py-2.5">
@@ -405,7 +415,7 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleDeletePost(post.id);
+                    handleDeletePost(post);
                   }}
                   className="text-rose-500 hover:text-rose-600 p-1 text-sm font-bold transition-transform active:scale-90"
                   title="Удалить публикацию"

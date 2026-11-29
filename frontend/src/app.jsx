@@ -414,10 +414,31 @@ export function App() {
 
   const handlePostCreated = (newPost, newReel) => {
     if (newPost) {
-      setPosts((prev) => [newPost, ...prev]);
-    }
-    if (newReel) {
-      setReels((prev) => [newReel, ...prev]);
+      setPosts((prev) => [newPost, ...prev.filter((p) => p.id !== newPost.id)]);
+    } else if (newReel) {
+      const reelFeedItem = {
+        id: newReel.id,
+        item_type: "reel",
+        caption: newReel.caption || "",
+        media_urls: [newReel.video_url],
+        media_type: "video",
+        video_url: newReel.video_url,
+        likes_count: 0,
+        views_count: 0,
+        comments_count: 0,
+        is_liked: false,
+        is_saved: false,
+        created_at: new Date().toISOString(),
+        author: user
+      };
+      setPosts((prev) => [
+        reelFeedItem,
+        ...prev.filter(
+          (p) => !(p.id === newReel.id && (p.item_type || "reel") === "reel") &&
+                 (!p.video_url || p.video_url !== newReel.video_url)
+        )
+      ]);
+      setReels((prev) => [newReel, ...prev.filter((r) => r.id !== newReel.id)]);
     }
     loadAllContent();
   };

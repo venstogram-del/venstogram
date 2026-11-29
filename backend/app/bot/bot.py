@@ -704,19 +704,6 @@ if dp is not None:
                 moderation_reason=", ".join(flags) if flags else None
             )
             session.add(post)
-
-            # If it's a video, also create a Reel so it appears in both Feed and Reels!
-            if media_type == "video":
-                from app.models.entities import Reel
-                reel = Reel(
-                    user_id=user.id,
-                    video_url=media_url,
-                    caption=caption,
-                    audio_title="Original Sound - Venstogram",
-                    audio_author=user.first_name or user.username or "Vensto User"
-                )
-                session.add(reel)
-
             await session.commit()
             post_id = post.id
 

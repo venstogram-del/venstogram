@@ -108,9 +108,18 @@ async def get_feed(
         saved_reel_ids = set(reel_saved_res.scalars().all())
 
     combined_items = []
+    seen_media_urls = set()
     
     # Add Posts
     for p in posts:
+        media_key = None
+        if p.media_urls and len(p.media_urls) > 0 and isinstance(p.media_urls[0], str):
+            media_key = p.media_urls[0].strip().split("?")[0]
+        if media_key and media_key in seen_media_urls:
+            continue
+        if media_key:
+            seen_media_urls.add(media_key)
+
         is_prio = 1 if p.user_id in priority_ids else 0
         is_ver = 1 if (p.author and p.author.is_verified) else 0
         dt = p.created_at or datetime.min
@@ -144,10 +153,16 @@ async def get_feed(
 
     # Add Reels
     for r in reels:
+        v_url = (r.video_url or "").strip()
+        media_key = v_url.split("?")[0] if v_url else None
+        if media_key and media_key in seen_media_urls:
+            continue
+        if media_key:
+            seen_media_urls.add(media_key)
+
         is_prio = 1 if r.user_id in priority_ids else 0
         is_ver = 1 if (r.author and r.author.is_verified) else 0
         dt = r.created_at or datetime.min
-        v_url = r.video_url or ""
         combined_items.append({
             "id": r.id,
             "item_type": "reel",
