@@ -6,7 +6,7 @@ from sqlalchemy.orm import selectinload
 from typing import List, Optional
 from app.database.session import get_db
 from app.models.entities import User, Follow, Post, Reel, UsernameListing, PostLike, ReelLike, SavedItem, Notification
-from app.schemas.all_schemas import GiftThemeRequest
+from app.schemas.all_schemas import GiftThemeRequest, UserProfileUpdate
 from app.api.deps import get_current_user, get_current_user_optional
 
 FOUNDER_RESERVED_USERNAMES = {
@@ -203,6 +203,18 @@ async def search_users(
     return output
 
 
+@router.patch("/me")
+async def update_user_me(
+    req: UserProfileUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Alias for updating current user profile and settings via /users/me."""
+    from app.api.auth import update_profile
+    return await update_profile(req=req, current_user=current_user, db=db)
+
+
+@router.get("/{user_id}")
 @router.get("/{user_id}/profile")
 async def get_user_public_profile(
     user_id: int,

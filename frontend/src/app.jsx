@@ -343,7 +343,7 @@ export function App() {
           const pMatch = startAppParam.match(/^chat_(\d+)$/);
           if (pMatch) {
             const partnerId = Number(pMatch[1]);
-            Api.get(`/users/${partnerId}`).then((u) => {
+            Api.get(`/users/${partnerId}/profile`).then((u) => {
               if (u && u.id) setActiveChatUser(u);
             }).catch(() => {});
           }
@@ -457,7 +457,7 @@ export function App() {
     setLang(newLang);
     safeSetItem("vensto_lang", newLang);
     if (user?.id) {
-      Api.patch("/users/me", { language_code: newLang }).catch(() => {});
+      Api.patch("/auth/me", { language_code: newLang }).catch(() => {});
     }
   };
 

@@ -19,6 +19,7 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
   const [loadingComments, setLoadingComments] = useState(false);
   const [animatingHeartPostId, setAnimatingHeartPostId] = useState(null);
   const [inspectPost, setInspectPost] = useState(null);
+  const [optionsPost, setOptionsPost] = useState(null);
   const [shareItem, setShareItem] = useState(null);
   const [ads, setAds] = useState([]);
   const [selectedStatsPost, setSelectedStatsPost] = useState(null);
@@ -258,6 +259,29 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
     }
   };
 
+  const handleCopyPostLink = (targetPost) => {
+    triggerHaptic("success");
+    const link = `https://t.me/venstogrambot?startapp=${targetPost.item_type === "reel" ? "reel" : "post"}_${targetPost.id}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).catch(() => {});
+    }
+    alert("✓ Ссылка на публикацию скопирована!");
+    setOptionsPost(null);
+  };
+
+  const handleReportPost = async (targetPost) => {
+    const confirmed = await safeConfirm("Пожаловаться на эту публикацию за нарушение правил сообщества?");
+    if (!confirmed) return;
+    triggerHaptic("heavy");
+    try {
+      await Api.post(`/posts/${targetPost.id}/report`, { reason: "Жалоба пользователя на контент" });
+      alert("✓ Жалоба отправлена Администрации на проверку.");
+    } catch (err) {
+      alert("Ошибка отправки жалобы: " + err.message);
+    }
+    setOptionsPost(null);
+  };
+
   const handleDeleteComment = async (postId, commentId) => {
     if (!confirm("Удалить этот комментарий?")) return;
     triggerHaptic("medium");
@@ -423,7 +447,16 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
                   🗑️
                 </button>
               )}
-              <button className="text-slate-400 hover:text-slate-600 p-1">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  triggerHaptic("light");
+                  setOptionsPost(post);
+                }}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg active:scale-95 transition"
+                title="Опции публикации"
+              >
                 <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                   <circle cx="12" cy="12" r="1.5" />
                   <circle cx="6" cy="12" r="1.5" />
@@ -862,6 +895,88 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
           locationName={selectedLocation}
           onClose={() => setSelectedLocation(null)}
         />
+      )}
+
+      {/* Post Options Action Sheet */}
+      {optionsPost && (
+        <div
+          className="fixed inset-0 z-70 bg-black/70 backdrop-blur-sm flex flex-col justify-end p-0 sm:p-4 animate-in fade-in select-none"
+          onClick={() => setOptionsPost(null)}
+        >
+          <div
+            className="bg-white rounded-t-3xl sm:rounded-3xl max-w-sm w-full mx-auto overflow-hidden shadow-2xl p-4 space-y-1.5 border border-slate-100 animate-in slide-in-from-bottom duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-1 bg-slate-200 rounded-full mx-auto mb-2" />
+
+            {/* Share */}
+            <button
+              onClick={() => {
+                const target = optionsPost;
+                setOptionsPost(null);
+                setShareItem(target);
+              }}
+              className="w-full py-3 px-4 flex items-center space-x-3 text-slate-800 font-bold text-sm hover:bg-slate-50 rounded-2xl active:bg-slate-100 transition text-left"
+            >
+              <span className="text-lg">↗️</span>
+              <span>Поделиться публикацией</span>
+            </button>
+
+            {/* Copy Link */}
+            <button
+              onClick={() => handleCopyPostLink(optionsPost)}
+              className="w-full py-3 px-4 flex items-center space-x-3 text-slate-800 font-bold text-sm hover:bg-slate-50 rounded-2xl active:bg-slate-100 transition text-left"
+            >
+              <span className="text-lg">🔗</span>
+              <span>Скопировать ссылку</span>
+            </button>
+
+            {/* Statistics */}
+            <button
+              onClick={() => {
+                const target = optionsPost;
+                setOptionsPost(null);
+                setSelectedStatsPost(target);
+              }}
+              className="w-full py-3 px-4 flex items-center space-x-3 text-slate-800 font-bold text-sm hover:bg-slate-50 rounded-2xl active:bg-slate-100 transition text-left"
+            >
+              <span className="text-lg">📊</span>
+              <span>Статистика аудитории</span>
+            </button>
+
+            {/* Report */}
+            <button
+              onClick={() => handleReportPost(optionsPost)}
+              className="w-full py-3 px-4 flex items-center space-x-3 text-amber-600 font-bold text-sm hover:bg-amber-50 rounded-2xl active:bg-amber-100 transition text-left"
+            >
+              <span className="text-lg">⚠️</span>
+              <span>Пожаловаться</span>
+            </button>
+
+            {/* Delete (if author or director) */}
+            {(Boolean(user?.id && (optionsPost.user_id === user.id || optionsPost.author?.id === user.id)) || user?.role === "director" || user?.telegram_id === 1477103854) && (
+              <button
+                onClick={() => {
+                  const target = optionsPost;
+                  setOptionsPost(null);
+                  handleDeletePost(target);
+                }}
+                className="w-full py-3 px-4 flex items-center space-x-3 text-rose-600 font-bold text-sm hover:bg-rose-50 rounded-2xl active:bg-rose-100 transition text-left border-t border-slate-100"
+              >
+                <span className="text-lg">🗑️</span>
+                <span>Удалить публикацию</span>
+              </button>
+            )}
+
+            {/* Cancel */}
+            <button
+              onClick={() => setOptionsPost(null)}
+              className="w-full py-2.5 text-center text-slate-500 font-bold text-sm hover:text-slate-800"
+            >
+              Отмена
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
