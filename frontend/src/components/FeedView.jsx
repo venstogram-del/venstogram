@@ -24,6 +24,13 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
   const [selectedStatsPost, setSelectedStatsPost] = useState(null);
   const [selectedLocation, setSelectedLocation] = useState(null);
   const [suggestedUsers, setSuggestedUsers] = useState([]);
+  const [dismissedSuggestions, setDismissedSuggestions] = useState(() => {
+    try {
+      return sessionStorage.getItem("vensto_dismiss_suggested") === "true";
+    } catch (e) {
+      return false;
+    }
+  });
   const commentInputRef = useRef(null);
 
   useEffect(() => {
@@ -49,11 +56,36 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
         Array.isArray(prev) ? prev.map((u) => (u && u.id === author.id ? { ...u, is_following: res?.is_following } : u)) : []
       );
       if (res?.is_following) {
-        alert(`✓ Obuna bo'lindi: @${author.username || "user"}`);
+        SoundEngine.playFanfare();
+        triggerHaptic("success");
+        // Reload feed to immediately show newly followed user's posts & reels!
+        Api.get("/posts")
+          .then((feed) => {
+            if (Array.isArray(feed)) setPosts(feed);
+          })
+          .catch(() => {});
+        // Smoothly hide from suggestions after follow
+        setTimeout(() => {
+          setSuggestedUsers((prev) => (Array.isArray(prev) ? prev.filter((u) => u.id !== author.id) : []));
+        }, 500);
       }
     } catch (err) {
       alert(err.message || "Xatolik yuz berdi");
     }
+  };
+
+  const handleDismissUser = (authorId, e) => {
+    if (e) e.stopPropagation();
+    triggerHaptic("light");
+    setSuggestedUsers((prev) => (Array.isArray(prev) ? prev.filter((u) => u.id !== authorId) : []));
+  };
+
+  const handleDismissAllSuggestions = () => {
+    triggerHaptic("medium");
+    setDismissedSuggestions(true);
+    try {
+      sessionStorage.setItem("vensto_dismiss_suggested", "true");
+    } catch (e) {}
   };
 
   const handleAdClick = (ad) => {
@@ -72,21 +104,28 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
     triggerHaptic("medium");
     SoundEngine.playLike();
 
+    const nextLiked = !post.is_liked;
+    const delta = nextLiked ? 1 : -1;
+
     // Optimistic UI update
     setPosts((prev) =>
       prev.map((p) =>
         p.id === post.id
           ? {
               ...p,
-              is_liked: !p.is_liked,
-              likes_count: p.is_liked ? p.likes_count - 1 : p.likes_count + 1
+              is_liked: nextLiked,
+              likes_count: Math.max(0, (p.likes_count || 0) + delta)
             }
           : p
       )
     );
 
     try {
-      await Api.post(`/posts/${post.id}/like`, {});
+      if (post.item_type === "reel") {
+        await Api.post(`/reels/${post.id}/like`, {});
+      } else {
+        await Api.post(`/posts/${post.id}/like`, {});
+      }
     } catch (e) {
       // Revert if error
     }
@@ -107,9 +146,12 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
     triggerHaptic("light");
     setActiveCommentsPostId(postId);
     setLoadingComments(true);
+    const targetPost = posts.find((p) => p.id === postId);
+    const isReel = targetPost?.item_type === "reel";
     try {
-      const res = await Api.get(`/posts/${postId}/comments`);
-      setComments(res);
+      const endpoint = isReel ? `/reels/${postId}/comments` : `/posts/${postId}/comments`;
+      const res = await Api.get(endpoint);
+      setComments(Array.isArray(res) ? res : []);
     } catch (e) {
       setComments([]);
     } finally {
@@ -125,15 +167,19 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
     const textToSend = newCommentText;
     setNewCommentText("");
 
+    const targetPost = posts.find((p) => p.id === activeCommentsPostId);
+    const isReel = targetPost?.item_type === "reel";
+    const endpoint = isReel ? `/reels/${activeCommentsPostId}/comments` : `/posts/${activeCommentsPostId}/comments`;
+
     try {
-      const newComment = await Api.post(`/posts/${activeCommentsPostId}/comments`, {
+      const newComment = await Api.post(endpoint, {
         text: textToSend
       });
       setComments((prev) => [...prev, newComment]);
       // Update comment count on post
       setPosts((prev) =>
         prev.map((p) =>
-          p.id === activeCommentsPostId ? { ...p, comments_count: p.comments_count + 1 } : p
+          p.id === activeCommentsPostId ? { ...p, comments_count: (p.comments_count || 0) + 1 } : p
         )
       );
     } catch (e) {}
@@ -234,6 +280,81 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
 
   return (
     <div className="space-y-4 pb-20">
+      {/* Top Suggested Creators Strip (Dismissible with X) */}
+      {!dismissedSuggestions && Array.isArray(suggestedUsers) && suggestedUsers.filter((u) => u && u.id && u.id !== user?.id).length > 0 && (
+        <div className="mx-4 mt-2 p-3 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-lg animate-in fade-in duration-200">
+          <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800/60">
+            <div className="flex items-center space-x-1.5">
+              <span className="text-sm">✨</span>
+              <span className="text-[11px] font-extrabold text-pink-400">
+                Рекомендованные авторы / Tavsiya etilganlar:
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleDismissAllSuggestions}
+              className="w-6 h-6 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center font-bold text-xs transition active:scale-90"
+              title="Закрыть рекомендации (✕)"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="flex space-x-2.5 overflow-x-auto no-scrollbar py-1">
+            {suggestedUsers
+              .filter((author) => author && author.id && author.id !== user?.id)
+              .map((author) => (
+                <div
+                  key={author.id}
+                  className="flex-shrink-0 w-28 bg-slate-950/80 border border-slate-800/80 rounded-xl p-2.5 flex flex-col items-center text-center relative group"
+                >
+                  <button
+                    type="button"
+                    onClick={(e) => handleDismissUser(author.id, e)}
+                    className="absolute top-1 right-1 w-4 h-4 rounded-full bg-slate-800/90 text-slate-400 hover:text-white flex items-center justify-center text-[9px] font-bold transition active:scale-90"
+                    title="Быстро скрыть (✕)"
+                  >
+                    ✕
+                  </button>
+
+                  <div
+                    onClick={() => onOpenProfile && author?.id && onOpenProfile(author.id)}
+                    className="cursor-pointer flex flex-col items-center"
+                  >
+                    <div className="w-11 h-11 rounded-full bg-gradient-to-tr from-pink-500 to-amber-500 p-0.5 mb-1.5 flex items-center justify-center">
+                      {author.avatar_url ? (
+                        <img src={author.avatar_url} className="w-full h-full rounded-full object-cover" />
+                      ) : (
+                        <span className="text-white font-bold text-xs">
+                          {(author.first_name?.[0] || author.username?.[0] || "V").toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-xs font-bold text-white truncate max-w-[90px]">
+                      {author.name || author.first_name || author.username}
+                    </span>
+                    <span className="text-[10px] text-pink-400 truncate max-w-[90px] -mt-0.5">
+                      @{author.username}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleFollowSuggested(author)}
+                    className={`mt-2 w-full py-1 font-bold text-[10px] rounded-lg shadow-sm transition active:scale-95 ${
+                      author.is_following
+                        ? "bg-slate-800 text-slate-300 border border-slate-700"
+                        : "bg-gradient-to-r from-pink-600 to-rose-500 text-white shadow-pink-500/20"
+                    }`}
+                  >
+                    {author.is_following ? "✓" : "+ Obuna"}
+                  </button>
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
+
       {posts.map((post, index) => (
         <React.Fragment key={post.id}>
           <article className="bg-white border-b border-slate-100 pb-4">
@@ -528,11 +649,21 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
           </div>
 
           {/* Suggested Bloggers */}
-          {Array.isArray(suggestedUsers) && suggestedUsers.filter((u) => u && u.id && u.id !== user?.id).length > 0 && (
-            <div className="space-y-2 pt-2 text-left">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-pink-400 block px-1">
-                Tavsiya etilgan mualliflar / Рекомендованные авторы:
-              </span>
+          {!dismissedSuggestions && Array.isArray(suggestedUsers) && suggestedUsers.filter((u) => u && u.id && u.id !== user?.id).length > 0 && (
+            <div className="space-y-2 pt-2 text-left animate-in fade-in duration-200">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-pink-400">
+                  Tavsiya etilgan mualliflar / Рекомендованные авторы:
+                </span>
+                <button
+                  type="button"
+                  onClick={handleDismissAllSuggestions}
+                  className="w-5 h-5 rounded-full bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center font-bold text-[10px] transition active:scale-90"
+                  title="Закрыть рекомендации (✕)"
+                >
+                  ✕
+                </button>
+              </div>
               <div className="flex flex-col space-y-2">
                 {suggestedUsers
                   .filter((author) => author && author.id && author.id !== user?.id)
@@ -564,16 +695,27 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
                           </span>
                         </div>
                       </div>
-                      <button
-                        onClick={() => handleFollowSuggested(author)}
-                        className={`px-3 py-1.5 font-bold text-xs rounded-xl shadow-sm transition active:scale-95 flex-shrink-0 ${
-                          author.is_following
-                            ? "bg-slate-800 text-slate-300 border border-slate-700"
-                            : "bg-gradient-to-r from-pink-600 to-rose-500 text-white shadow-pink-500/20"
-                        }`}
-                      >
-                        {author.is_following ? "Obunadasiz ✓" : "+ Obuna"}
-                      </button>
+                      <div className="flex items-center space-x-1.5 flex-shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleFollowSuggested(author)}
+                          className={`px-3 py-1.5 font-bold text-xs rounded-xl shadow-sm transition active:scale-95 ${
+                            author.is_following
+                              ? "bg-slate-800 text-slate-300 border border-slate-700"
+                              : "bg-gradient-to-r from-pink-600 to-rose-500 text-white shadow-pink-500/20"
+                          }`}
+                        >
+                          {author.is_following ? "Obunadasiz ✓" : "+ Obuna"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => handleDismissUser(author.id, e)}
+                          className="w-7 h-7 rounded-xl bg-slate-900 border border-slate-800 text-slate-500 hover:text-white flex items-center justify-center text-xs font-bold transition active:scale-90"
+                          title="Быстро скрыть (✕)"
+                        >
+                          ✕
+                        </button>
+                      </div>
                     </div>
                   ))}
               </div>

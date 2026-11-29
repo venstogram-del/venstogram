@@ -71,6 +71,88 @@ export function AdminView({ user, t }) {
   const [reviewsStats, setReviewsStats] = useState({ average_rating: 4.95, total_reviews: 0 });
   const [loadingReviews, setLoadingReviews] = useState(false);
 
+  // Excel export states
+  const [downloadingExcel, setDownloadingExcel] = useState(null);
+  const [sendingToBot, setSendingToBot] = useState(null);
+
+  const handleDownloadExcel = async (type) => {
+    triggerHaptic("medium");
+    setDownloadingExcel(type);
+    try {
+      let token = Api.token || "";
+      if (!token) {
+        try { token = localStorage.getItem("vensto_token") || ""; } catch(e) {}
+      }
+      const adminPass = adminPasswordInput.trim() || "7777";
+      const url = `/api/admin/${type}/excel?token=${encodeURIComponent(token)}&admin_key=${encodeURIComponent(adminPass)}`;
+      
+      const res = await fetch(url, {
+        headers: token ? { "Authorization": `Bearer ${token}` } : {}
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: "Ошибка формирования файла" }));
+        throw new Error(err.detail || "Не удалось выгрузить Excel");
+      }
+
+      const blob = await res.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      const filePrefix = type === "buyers" ? "buyers" : type === "banned-users" ? "banned_violators" : "all_users";
+      a.download = `venstogram_${filePrefix}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
+      triggerHaptic("success");
+      SoundEngine.playFanfare();
+    } catch (err) {
+      console.warn("Direct blob download fallback to openLink:", err);
+      let token = Api.token || "";
+      if (!token) {
+        try { token = localStorage.getItem("vensto_token") || ""; } catch(e) {}
+      }
+      const adminPass = adminPasswordInput.trim() || "7777";
+      const fallbackUrl = `${window.location.origin}/api/admin/${type}/excel?token=${encodeURIComponent(token)}&admin_key=${encodeURIComponent(adminPass)}`;
+      if (window.Telegram?.WebApp?.openLink) {
+        window.Telegram.WebApp.openLink(fallbackUrl);
+      } else {
+        window.open(fallbackUrl, "_blank");
+      }
+    } finally {
+      setDownloadingExcel(null);
+    }
+  };
+
+  const handleSendExcelToBot = async (type) => {
+    triggerHaptic("medium");
+    setSendingToBot(type);
+    try {
+      let token = Api.token || "";
+      if (!token) {
+        try { token = localStorage.getItem("vensto_token") || ""; } catch(e) {}
+      }
+      const adminPass = adminPasswordInput.trim() || "7777";
+      const url = `/api/admin/${type}/excel?send_to_telegram=1&token=${encodeURIComponent(token)}&admin_key=${encodeURIComponent(adminPass)}`;
+      
+      const res = await fetch(url, {
+        headers: token ? { "Authorization": `Bearer ${token}` } : {}
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: "Ошибка" }));
+        throw new Error(err.detail || "Не удалось отправить файл в Telegram");
+      }
+      triggerHaptic("success");
+      SoundEngine.playFanfare();
+      alert("✅ Официальный Excel-реестр успешно отправлен в ваш чат с ботом в Telegram!");
+    } catch (err) {
+      alert("Ошибка отправки в бот: " + (err.message || err));
+    } finally {
+      setSendingToBot(null);
+    }
+  };
+
   useEffect(() => {
     loadOverview();
     loadOrders();
@@ -632,12 +714,16 @@ export function AdminView({ user, t }) {
               <span className="text-[9px] text-slate-500 block">уникальных за 24ч</span>
             </div>
 
-            <div className="bg-slate-950/80 border border-slate-800 p-2.5 rounded-2xl text-center">
-              <span className="text-[10px] text-slate-400 block font-semibold">👤 Всего аккаунтов</span>
+            <div
+              onClick={() => handleDownloadExcel("users")}
+              className="bg-slate-950/80 border border-slate-800 p-2.5 rounded-2xl text-center cursor-pointer hover:border-indigo-500/50 transition active:scale-95 group"
+              title="Нажмите, чтобы скачать Excel-реестр всех пользователей"
+            >
+              <span className="text-[10px] text-slate-400 block font-semibold group-hover:text-indigo-400">👤 Всего аккаунтов 📥</span>
               <span className="text-xl font-black text-white">
                 {(overview.kpi.total_users || 0).toLocaleString()}
               </span>
-              <span className="text-[9px] text-slate-500 block">зарегистрировано</span>
+              <span className="text-[9px] text-indigo-400 block font-semibold">Скачать Excel</span>
             </div>
 
             <div className="bg-slate-950/80 border border-slate-800 p-2.5 rounded-2xl text-center">
@@ -1093,15 +1179,26 @@ export function AdminView({ user, t }) {
       {/* Orders Tab: Username Purchase Receipts Queue */}
       {activeSubTab === "orders" && (
         <div className="space-y-3">
-          {/* Download Excel Registry Button */}
-          <a
-            href="/api/admin/buyers/excel"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-xs py-2.5 px-4 rounded-2xl flex items-center justify-center space-x-2 shadow-lg shadow-emerald-600/25 transition-all text-center"
-          >
-            <span>📥 Скачать Excel-реестр покупателей (.xlsx)</span>
-          </a>
+          {/* Download Excel Registry Button & Send to Telegram */}
+          <div className="flex flex-col sm:flex-row gap-2">
+            <button
+              type="button"
+              onClick={() => handleDownloadExcel("buyers")}
+              disabled={downloadingExcel === "buyers"}
+              className="flex-1 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-xs py-2.5 px-4 rounded-2xl flex items-center justify-center space-x-2 shadow-lg shadow-emerald-600/25 transition-all text-center active:scale-98"
+            >
+              <span>{downloadingExcel === "buyers" ? "⏳ Формирование..." : "📥 Скачать Excel-реестр покупателей (.xlsx)"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSendExcelToBot("buyers")}
+              disabled={sendingToBot === "buyers"}
+              className="bg-slate-800 hover:bg-slate-700 text-emerald-400 font-bold text-xs py-2.5 px-3 rounded-2xl flex items-center justify-center space-x-1 border border-emerald-500/30 transition-all active:scale-98"
+              title="Отправить Excel в Telegram бот"
+            >
+              <span>📩 В Telegram</span>
+            </button>
+          </div>
 
           <div className="flex items-center justify-between px-1">
             <span className="text-xs font-bold text-slate-300">
@@ -1435,29 +1532,54 @@ export function AdminView({ user, t }) {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => {
-                    setGiftTargetUser(null);
-                    setGiftTargetInput("");
-                    setGiftUsernameInput("");
-                    setShowGiftModal(true);
-                  }}
-                  className="bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs py-2 px-3 rounded-xl shadow-lg shadow-amber-500/20 flex items-center justify-center space-x-1.5 transition active:scale-98"
-                >
-                  <span>🎁</span>
-                  <span>Подарить ник</span>
-                </button>
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => {
+                      setGiftTargetUser(null);
+                      setGiftTargetInput("");
+                      setGiftUsernameInput("");
+                      setShowGiftModal(true);
+                    }}
+                    className="bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs py-2 px-3 rounded-xl shadow-lg shadow-amber-500/20 flex items-center justify-center space-x-1.5 transition active:scale-98"
+                  >
+                    <span>🎁</span>
+                    <span>Подарить ник</span>
+                  </button>
 
-                <a
-                  href="/api/admin/banned-users/excel"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="bg-gradient-to-r from-rose-700 to-red-600 hover:from-rose-600 hover:to-red-500 text-white font-black text-xs py-2 px-3 rounded-xl shadow-lg shadow-rose-900/30 flex items-center justify-center space-x-1.5 transition active:scale-98 text-center"
-                >
-                  <span>📥</span>
-                  <span>Реестр нарушителей (.xlsx)</span>
-                </a>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadExcel("banned-users")}
+                    disabled={downloadingExcel === "banned-users"}
+                    className="bg-gradient-to-r from-rose-700 to-red-600 hover:from-rose-600 hover:to-red-500 text-white font-black text-xs py-2 px-3 rounded-xl shadow-lg shadow-rose-900/30 flex items-center justify-center space-x-1.5 transition active:scale-98 text-center"
+                  >
+                    <span>📥</span>
+                    <span>{downloadingExcel === "banned-users" ? "Формирование..." : "Реестр нарушителей"}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadExcel("users")}
+                    disabled={downloadingExcel === "users"}
+                    className="bg-gradient-to-r from-indigo-700 to-indigo-600 hover:from-indigo-600 hover:to-indigo-500 text-white font-black text-xs py-2 px-3 rounded-xl shadow-lg shadow-indigo-900/30 flex items-center justify-center space-x-1.5 transition active:scale-98 text-center"
+                  >
+                    <span>👥</span>
+                    <span>{downloadingExcel === "users" ? "Формирование..." : "Все пользователи (.xlsx)"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSendExcelToBot("users")}
+                    disabled={sendingToBot === "users"}
+                    className="bg-slate-800 hover:bg-slate-700 text-indigo-400 border border-indigo-500/30 font-bold text-xs py-2 px-3 rounded-xl shadow-md flex items-center justify-center space-x-1.5 transition active:scale-98 text-center"
+                    title="Отправить реестр всех пользователей в Telegram бот"
+                  >
+                    <span>📩</span>
+                    <span>В Telegram бот</span>
+                  </button>
+                </div>
               </div>
             </div>
 

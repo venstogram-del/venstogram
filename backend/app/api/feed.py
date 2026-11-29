@@ -21,29 +21,42 @@ async def get_feed(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    # Prioritize posts from users current_user follows + own posts
+    # Prioritize posts & reels from users current_user follows + own posts/reels
     following_res = await db.execute(
         select(Follow.following_id).where(Follow.follower_id == current_user.id)
     )
     following_ids = set(following_res.scalars().all())
     priority_ids = following_ids.union({current_user.id})
-    friend_priority = case((Post.user_id.in_(priority_ids), 1), else_=0) if priority_ids else 0
 
-    query = (
+    # 1. Fetch Posts (active non-banned users, approved moderation)
+    post_query = (
         select(Post)
         .options(selectinload(Post.author))
         .join(User, Post.user_id == User.id)
         .where(
             Post.moderation_status != "rejected",
-            User.is_registered == True,
             User.is_banned == False
         )
-        .order_by(desc(friend_priority), desc(User.is_verified), desc(Post.created_at))
-        .offset(offset)
-        .limit(limit)
+        .order_by(desc(Post.created_at))
+        .limit(limit * 3)
     )
-    res = await db.execute(query)
-    posts = res.scalars().all()
+    res_posts = await db.execute(post_query)
+    posts = res_posts.scalars().all()
+
+    # 2. Fetch Reels (active non-banned users, unflagged)
+    reel_query = (
+        select(Reel)
+        .options(selectinload(Reel.author))
+        .join(User, Reel.user_id == User.id)
+        .where(
+            Reel.is_flagged == False,
+            User.is_banned == False
+        )
+        .order_by(desc(Reel.created_at))
+        .limit(limit * 3)
+    )
+    res_reels = await db.execute(reel_query)
+    reels = res_reels.scalars().all()
 
     # Get user's liked and saved posts
     post_ids = [p.id for p in posts]
@@ -67,33 +80,112 @@ async def get_feed(
         )
         saved_post_ids = set(saved_res.scalars().all())
 
-    output = []
+    # Get user's liked and saved reels
+    reel_ids = [r.id for r in reels]
+    liked_reel_ids = set()
+    saved_reel_ids = set()
+    if reel_ids:
+        reel_likes_res = await db.execute(
+            select(ReelLike.reel_id).where(
+                ReelLike.reel_id.in_(reel_ids),
+                ReelLike.user_id == current_user.id
+            )
+        )
+        liked_reel_ids = set(reel_likes_res.scalars().all())
+
+        reel_saved_res = await db.execute(
+            select(SavedItem.item_id).where(
+                SavedItem.user_id == current_user.id,
+                SavedItem.item_type == "reel",
+                SavedItem.item_id.in_(reel_ids)
+            )
+        )
+        saved_reel_ids = set(reel_saved_res.scalars().all())
+
+    combined_items = []
+    
+    # Add Posts
     for p in posts:
-        # Do NOT increment views on feed list — views only counted on individual post open
-        output.append({
+        is_prio = 1 if p.user_id in priority_ids else 0
+        is_ver = 1 if (p.author and p.author.is_verified) else 0
+        dt = p.created_at or datetime.min
+        combined_items.append({
             "id": p.id,
+            "item_type": "post",
             "caption": p.caption,
-            "media_urls": p.media_urls,
-            "media_type": p.media_type,
-            "location": p.location,
-            "hashtags": p.hashtags,
+            "media_urls": p.media_urls or [],
+            "media_type": p.media_type or "image",
+            "location": p.location or "",
+            "hashtags": p.hashtags or [],
             "likes_count": p.likes_count,
             "views_count": p.views_count,
             "comments_count": p.comments_count,
             "is_liked": p.id in liked_post_ids,
             "is_saved": p.id in saved_post_ids,
             "created_at": p.created_at.isoformat() if p.created_at else None,
+            "_prio": is_prio,
+            "_ver": is_ver,
+            "_dt": dt,
             "author": {
                 "id": p.author.id,
                 "username": p.author.username,
                 "first_name": p.author.first_name,
                 "last_name": p.author.last_name,
                 "avatar_url": p.author.avatar_url,
-                "is_verified": p.author.is_verified
+                "is_verified": p.author.is_verified,
+                "badge_type": getattr(p.author, "badge_type", "blue")
             }
         })
+
+    # Add Reels
+    for r in reels:
+        is_prio = 1 if r.user_id in priority_ids else 0
+        is_ver = 1 if (r.author and r.author.is_verified) else 0
+        dt = r.created_at or datetime.min
+        v_url = r.video_url or ""
+        combined_items.append({
+            "id": r.id,
+            "item_type": "reel",
+            "caption": r.caption or "",
+            "media_urls": [v_url] if v_url else [],
+            "media_type": "video",
+            "video_url": v_url,
+            "thumbnail_url": r.thumbnail_url or "",
+            "audio_title": r.audio_title or "Original Sound",
+            "location": "",
+            "hashtags": [],
+            "likes_count": r.likes_count,
+            "views_count": r.views_count,
+            "comments_count": r.comments_count,
+            "is_liked": r.id in liked_reel_ids,
+            "is_saved": r.id in saved_reel_ids,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+            "_prio": is_prio,
+            "_ver": is_ver,
+            "_dt": dt,
+            "author": {
+                "id": r.author.id,
+                "username": r.author.username,
+                "first_name": r.author.first_name,
+                "last_name": r.author.last_name,
+                "avatar_url": r.author.avatar_url,
+                "is_verified": r.author.is_verified,
+                "badge_type": getattr(r.author, "badge_type", "blue")
+            }
+        })
+
+    # Sort: followed/own authors first, then verified authors, then newest content
+    combined_items.sort(key=lambda x: (x["_prio"], x["_ver"], x["_dt"]), reverse=True)
+
+    # Slice requested window
+    result = combined_items[offset : offset + limit]
+    for item in result:
+        item.pop("_prio", None)
+        item.pop("_ver", None)
+        item.pop("_dt", None)
+
     await db.commit()
-    return output
+    return result
 
 
 @router.post("")
@@ -138,7 +230,25 @@ async def toggle_like_post(
     res = await db.execute(select(Post).where(Post.id == post_id))
     post = res.scalars().first()
     if not post:
-        raise HTTPException(status_code=404, detail="Post not found")
+        # Fallback to Reel if it was a Reel item in the feed
+        r_res = await db.execute(select(Reel).where(Reel.id == post_id))
+        reel = r_res.scalars().first()
+        if not reel:
+            raise HTTPException(status_code=404, detail="Publication not found")
+        rl_res = await db.execute(
+            select(ReelLike).where(ReelLike.reel_id == post_id, ReelLike.user_id == current_user.id)
+        )
+        existing_rl = rl_res.scalars().first()
+        if existing_rl:
+            await db.delete(existing_rl)
+            reel.likes_count = max(0, reel.likes_count - 1)
+            liked = False
+        else:
+            db.add(ReelLike(reel_id=post_id, user_id=current_user.id))
+            reel.likes_count += 1
+            liked = True
+        await db.commit()
+        return {"liked": liked, "likes_count": reel.likes_count}
 
     like_res = await db.execute(
         select(PostLike).where(PostLike.post_id == post_id, PostLike.user_id == current_user.id)

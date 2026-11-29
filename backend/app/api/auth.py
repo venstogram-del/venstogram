@@ -72,7 +72,7 @@ async def auth_telegram(req: TelegramAuthRequest, request: Request, db: AsyncSes
             role="director" if is_admin_id else "user",
             is_verified=True if is_admin_id else False,
             is_email_verified=False,
-            is_registered=True if is_admin_id else False,
+            is_registered=True,
             device_fingerprint=req.device_fingerprint,
             last_ip=client_ip,
             last_active=now,

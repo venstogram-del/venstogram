@@ -12,12 +12,17 @@ from app.models.entities import (
 from app.core.config import settings
 from app.schemas.all_schemas import ModerateActionRequest
 from app.api.deps import get_admin_user
-from app.core.excel_exporter import generate_buyers_excel_bytes, generate_banned_users_excel_bytes
+from app.core.excel_exporter import (
+    generate_buyers_excel_bytes,
+    generate_banned_users_excel_bytes,
+    generate_all_users_excel_bytes
+)
 
 router = APIRouter(prefix="/admin", tags=["Multi-tier Admin Panel"])
 
 @router.get("/buyers/excel")
 async def export_buyers_excel(
+    send_to_telegram: bool = False,
     admin_user: User = Depends(get_admin_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -27,6 +32,26 @@ async def export_buyers_excel(
     """
     excel_bytes = await generate_buyers_excel_bytes(db)
     filename = f"venstogram_buyers_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+
+    if send_to_telegram and admin_user.telegram_id:
+        try:
+            from app.bot.bot import bot
+            from aiogram.types import BufferedInputFile
+            if bot:
+                doc = BufferedInputFile(excel_bytes, filename=filename)
+                await bot.send_document(
+                    chat_id=admin_user.telegram_id,
+                    document=doc,
+                    caption=(
+                        f"📑 <b>Реестр покупателей никнеймов VENSTOGRAM (.xlsx)</b>\n\n"
+                        f"• Выгружено для Директора @venstogram\n"
+                        f"• Дата: <code>{datetime.now().strftime('%d.%m.%Y %H:%M')}</code>"
+                    ),
+                    parse_mode="HTML"
+                )
+        except Exception as e:
+            print(f"[Send Excel buyers error] {e}")
+
     return Response(
         content=excel_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -39,6 +64,7 @@ async def export_buyers_excel(
 
 @router.get("/banned-users/excel")
 async def export_banned_users_excel(
+    send_to_telegram: bool = False,
     admin_user: User = Depends(get_admin_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -49,6 +75,68 @@ async def export_banned_users_excel(
     """
     excel_bytes = await generate_banned_users_excel_bytes(db)
     filename = f"venstogram_banned_violators_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+
+    if send_to_telegram and admin_user.telegram_id:
+        try:
+            from app.bot.bot import bot
+            from aiogram.types import BufferedInputFile
+            if bot:
+                doc = BufferedInputFile(excel_bytes, filename=filename)
+                await bot.send_document(
+                    chat_id=admin_user.telegram_id,
+                    document=doc,
+                    caption=(
+                        f"🚫 <b>Реестр заблокированных нарушителей VENSTOGRAM (.xlsx)</b>\n\n"
+                        f"• Нарушители правил платформы, страйки (3/3), причины бана\n"
+                        f"• Дата: <code>{datetime.now().strftime('%d.%m.%Y %H:%M')}</code>"
+                    ),
+                    parse_mode="HTML"
+                )
+        except Exception as e:
+            print(f"[Send Excel banned error] {e}")
+
+    return Response(
+        content=excel_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f"attachment; filename={filename}",
+            "Access-Control-Expose-Headers": "Content-Disposition"
+        }
+    )
+
+
+@router.get("/users/excel")
+async def export_all_users_excel(
+    send_to_telegram: bool = False,
+    admin_user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Downloads full Excel register (.xlsx) of all registered users on the platform:
+    how many people use the platform, balances, roles, verification, activity stats.
+    """
+    excel_bytes = await generate_all_users_excel_bytes(db)
+    filename = f"venstogram_all_users_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+
+    if send_to_telegram and admin_user.telegram_id:
+        try:
+            from app.bot.bot import bot
+            from aiogram.types import BufferedInputFile
+            if bot:
+                doc = BufferedInputFile(excel_bytes, filename=filename)
+                await bot.send_document(
+                    chat_id=admin_user.telegram_id,
+                    document=doc,
+                    caption=(
+                        f"👥 <b>Полный реестр пользователей платформы VENSTOGRAM (.xlsx)</b>\n\n"
+                        f"• Количество пользователей, профили, балансы, роли, даты входа\n"
+                        f"• Дата: <code>{datetime.now().strftime('%d.%m.%Y %H:%M')}</code>"
+                    ),
+                    parse_mode="HTML"
+                )
+        except Exception as e:
+            print(f"[Send Excel users error] {e}")
+
     return Response(
         content=excel_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

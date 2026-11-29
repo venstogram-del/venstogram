@@ -35,7 +35,7 @@ async def generate_buyers_excel_bytes(db: AsyncSession) -> bytes:
     )
 
     # 1. Title Banner
-    ws.merge_cells("A1:M1")
+    ws.merge_cells("A1:N1")
     title_cell = ws["A1"]
     title_cell.value = f"VENSTOGRAM — РЕЕСТР ПОКУПАТЕЛЕЙ ПРЕМИУМ НИКНЕЙМОВ (Выгрузка: {datetime.now().strftime('%d.%m.%Y %H:%M')})"
     title_cell.font = title_font
@@ -295,4 +295,159 @@ async def generate_banned_users_excel_bytes(db: AsyncSession) -> bytes:
     wb.save(output)
     output.seek(0)
     return output.getvalue()
+
+
+async def generate_all_users_excel_bytes(db: AsyncSession) -> bytes:
+    """
+    Generates a beautifully formatted Excel report (.xlsx)
+    containing all registered users on the platform, their details,
+    balance, verification status, and registration date for the Director.
+    """
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Все пользователи"
+
+    title_font = Font(name="Segoe UI", size=14, bold=True, color="FFFFFF")
+    title_fill = PatternFill(start_color="1E1B4B", end_color="1E1B4B", fill_type="solid") # Deep Indigo
+    
+    header_font = Font(name="Segoe UI", size=11, bold=True, color="FFFFFF")
+    header_fill = PatternFill(start_color="312E81", end_color="312E81", fill_type="solid") # Indigo 900
+
+    data_font = Font(name="Segoe UI", size=10)
+    data_font_bold = Font(name="Segoe UI", size=10, bold=True)
+    banned_fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
+    verified_fill = PatternFill(start_color="EFF6FF", end_color="EFF6FF", fill_type="solid")
+    
+    thin_border = Border(
+        left=Side(style='thin', color='E2E8F0'),
+        right=Side(style='thin', color='E2E8F0'),
+        top=Side(style='thin', color='E2E8F0'),
+        bottom=Side(style='thin', color='E2E8F0')
+    )
+
+    # 1. Fetch all users
+    res = await db.execute(
+        select(User).order_by(desc(User.created_at))
+    )
+    users = res.scalars().all()
+    total_users = len(users)
+
+    # Title Banner
+    ws.merge_cells("A1:P1")
+    title_cell = ws["A1"]
+    title_cell.value = f"VENSTOGRAM — РЕЕСТР ВСЕХ ПОЛЬЗОВАТЕЛЕЙ ПЛАТФОРМЫ (Всего: {total_users} чел. | Выгрузка: {datetime.now().strftime('%d.%m.%Y %H:%M')})"
+    title_cell.font = title_font
+    title_cell.fill = title_fill
+    title_cell.alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 40
+
+    # 2. Header Row
+    headers = [
+        "№",
+        "ID",
+        "Telegram ID",
+        "Никнейм (@username)",
+        "Имя и Фамилия",
+        "Отчество",
+        "Пол",
+        "Год / Дата Рождения",
+        "Email",
+        "Баланс (Монеты)",
+        "Баланс (UZS)",
+        "Роль",
+        "Верификация",
+        "Статус Аккаунта",
+        "Дата Регистрации",
+        "Последняя Активность"
+    ]
+
+    for col_idx, header in enumerate(headers, 1):
+        cell = ws.cell(row=2, column=col_idx, value=header)
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        cell.border = thin_border
+
+    ws.row_dimensions[2].height = 28
+
+    current_row = 3
+    for idx, u in enumerate(users, 1):
+        full_name = f"{u.first_name or ''} {u.last_name or ''}".strip()
+        reg_date = u.created_at.strftime("%d.%m.%Y %H:%M") if u.created_at else "—"
+        active_date = u.last_active.strftime("%d.%m.%Y %H:%M") if u.last_active else "—"
+        
+        birth_info = ""
+        if u.birth_date:
+            birth_info = u.birth_date
+        elif u.birth_year:
+            birth_info = f"{u.birth_year} г.р."
+
+        role_labels = {
+            "director": "👑 Директор",
+            "developer": "💻 Разработчик",
+            "it_admin": "⚙️ IT Admin",
+            "moderator": "⚖️ Модератор",
+            "admin": "🛡️ Администратор",
+            "user": "👤 Пользователь"
+        }
+        role_text = role_labels.get(u.role, u.role or "Пользователь")
+
+        status_text = "⛔ ЗАБЛОКИРОВАН" if u.is_banned else "🟢 Активен"
+        verified_text = "✅ Да" if u.is_verified else "—"
+
+        row_data = [
+            idx,
+            u.id,
+            u.telegram_id or "—",
+            f"@{u.username}" if u.username else f"user_{u.id}",
+            full_name or "—",
+            u.middle_name or "—",
+            u.gender or "—",
+            birth_info or "—",
+            u.email or "—",
+            f"{u.wallet_coins or 0:,} 🪙",
+            f"{(u.wallet_uzs or 0.0):,.0f} сум",
+            role_text,
+            verified_text,
+            status_text,
+            reg_date,
+            active_date
+        ]
+
+        for col_idx, val in enumerate(row_data, 1):
+            cell = ws.cell(row=current_row, column=col_idx, value=val)
+            cell.font = data_font_bold if col_idx in (1, 4, 10, 12, 14) else data_font
+            cell.border = thin_border
+            cell.alignment = Alignment(
+                horizontal="center" if col_idx in (1, 2, 3, 7, 8, 10, 11, 12, 13, 14, 15, 16) else "left",
+                vertical="center"
+            )
+            if u.is_banned:
+                cell.fill = banned_fill
+            elif u.is_verified:
+                cell.fill = verified_fill
+            elif current_row % 2 == 0:
+                cell.fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+
+        ws.row_dimensions[current_row].height = 24
+        current_row += 1
+
+    # Auto-adjust column widths
+    from openpyxl.utils import get_column_letter
+    for col_idx, col in enumerate(ws.columns, 1):
+        max_len = 0
+        col_letter = get_column_letter(col_idx)
+        for cell in col:
+            if cell.row == 1:
+                continue
+            val_str = str(cell.value or "")
+            if len(val_str) > max_len:
+                max_len = len(val_str)
+        ws.column_dimensions[col_letter].width = min(max(max_len + 3, 13), 45)
+
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+    return output.getvalue()
+
 

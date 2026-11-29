@@ -332,6 +332,10 @@ if dp is not None:
             f"• ⚖️ <b>Модератор:</b> Очередь жалоб и AI-сканер контента\n"
             f"• ⚙️ <b>IT Admin:</b> Состояние БД и серверов\n"
             f"• 💻 <b>Developer:</b> Системные логи и метрики\n\n"
+            f"📊 <b>Скачивание официальных реестров в Excel (.xlsx):</b>\n"
+            f"• <code>/buyers</code> (или <code>/excel</code>) — Реестр покупателей никнеймов\n"
+            f"• <code>/banned</code> (или <code>/violators</code>) — Реестр нарушителей правил\n"
+            f"• <code>/users</code> (или <code>/registry</code>) — Реестр всех пользователей платформы\n\n"
             f"Нажмите кнопку ниже для перехода в админ-панель:"
         )
         await message.answer(
@@ -367,6 +371,76 @@ if dp is not None:
                 caption=(
                     f"📑 <b>Реестр покупателей никнеймов VENSTOGRAM</b>\n\n"
                     f"• Полные данные: @никнеймы, Telegram ID, ФИО, год рождения, пол, контакты и суммы.\n"
+                    f"• Дата выгрузки: <code>{datetime.now().strftime('%d.%m.%Y %H:%M')}</code>\n\n"
+                    f"<i>Файл сформирован автоматически для Директора @venstogram.</i>"
+                ),
+                parse_mode=ParseMode.HTML
+            )
+            await status_msg.delete()
+        except Exception as err:
+            await message.answer(f"❌ Ошибка формирования Excel: {err}")
+
+    @dp.message(Command("banned", "violators", "ban_excel"))
+    async def cmd_export_banned(message: types.Message):
+        """Generates and sends the Excel registry of all banned users/violators directly to Director."""
+        if message.from_user.id != 1477103854 and message.from_user.id not in settings.ADMIN_TELEGRAM_IDS:
+            await message.answer("⛔ Доступ запрещен. Команда доступна только Директору платформы.")
+            return
+
+        status_msg = await message.answer("⏳ <i>Генерирую официальный Excel-реестр нарушителей платформы...</i>", parse_mode=ParseMode.HTML)
+        try:
+            from app.database.session import AsyncSessionLocal
+            from app.core.excel_exporter import generate_banned_users_excel_bytes
+            from aiogram.types import BufferedInputFile
+            from datetime import datetime
+
+            async with AsyncSessionLocal() as session:
+                excel_bytes = await generate_banned_users_excel_bytes(session)
+
+            filename = f"venstogram_banned_violators_{datetime.now().strftime('%d_%m_%Y')}.xlsx"
+            doc = BufferedInputFile(excel_bytes, filename=filename)
+            
+            await bot.send_document(
+                chat_id=message.chat.id,
+                document=doc,
+                caption=(
+                    f"🚫 <b>Реестр заблокированных нарушителей VENSTOGRAM</b>\n\n"
+                    f"• Полные данные: @никнеймы, Telegram ID, ФИО, email, страйки (3/3), причины блокировки и история нарушений.\n"
+                    f"• Дата выгрузки: <code>{datetime.now().strftime('%d.%m.%Y %H:%M')}</code>\n\n"
+                    f"<i>Файл сформирован автоматически для Директора @venstogram.</i>"
+                ),
+                parse_mode=ParseMode.HTML
+            )
+            await status_msg.delete()
+        except Exception as err:
+            await message.answer(f"❌ Ошибка формирования Excel: {err}")
+
+    @dp.message(Command("users", "users_excel", "registry"))
+    async def cmd_export_users(message: types.Message):
+        """Generates and sends the Excel registry of all registered users directly to Director."""
+        if message.from_user.id != 1477103854 and message.from_user.id not in settings.ADMIN_TELEGRAM_IDS:
+            await message.answer("⛔ Доступ запрещен. Команда доступна только Директору платформы.")
+            return
+
+        status_msg = await message.answer("⏳ <i>Генерирую официальный Excel-реестр всех пользователей платформы...</i>", parse_mode=ParseMode.HTML)
+        try:
+            from app.database.session import AsyncSessionLocal
+            from app.core.excel_exporter import generate_all_users_excel_bytes
+            from aiogram.types import BufferedInputFile
+            from datetime import datetime
+
+            async with AsyncSessionLocal() as session:
+                excel_bytes = await generate_all_users_excel_bytes(session)
+
+            filename = f"venstogram_all_users_{datetime.now().strftime('%d_%m_%Y')}.xlsx"
+            doc = BufferedInputFile(excel_bytes, filename=filename)
+            
+            await bot.send_document(
+                chat_id=message.chat.id,
+                document=doc,
+                caption=(
+                    f"👥 <b>Полный реестр пользователей VENSTOGRAM</b>\n\n"
+                    f"• Полные данные: сколько людей пользуются нашей платформой, @никнеймы, Telegram ID, балансы, роли и активность.\n"
                     f"• Дата выгрузки: <code>{datetime.now().strftime('%d.%m.%Y %H:%M')}</code>\n\n"
                     f"<i>Файл сформирован автоматически для Директора @venstogram.</i>"
                 ),
