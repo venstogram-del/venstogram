@@ -17,6 +17,60 @@ export function BattlesView({ user, t, onUpdateCoins }) {
   const [commentInput, setCommentInput] = useState("");
   const [timeLeft, setTimeLeft] = useState(240); // 4 minutes remaining
 
+  // Invite Battle State
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [inviteSearchQuery, setInviteSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [selectedOpponent, setSelectedOpponent] = useState(null);
+  const [penaltyTask, setPenaltyTask] = useState("30 приседаний в прямом эфире");
+  const [battleDuration, setBattleDuration] = useState(300);
+  const [isSendingInvite, setIsSendingInvite] = useState(false);
+
+  const handleSearchOpponent = async (q) => {
+    setInviteSearchQuery(q);
+    if (!q.trim()) {
+      setSearchResults([]);
+      return;
+    }
+    try {
+      const res = await Api.get(`/users/search?q=${encodeURIComponent(q.trim())}`);
+      const list = (res || []).filter((u) => u.id !== user?.id);
+      setSearchResults(list);
+    } catch (e) {
+      setSearchResults([]);
+    }
+  };
+
+  const handleSendInvite = async (e) => {
+    e?.preventDefault?.();
+    if (!selectedOpponent) {
+      triggerHaptic("error");
+      alert("Пожалуйста, выберите соперника для баттла.");
+      return;
+    }
+    setIsSendingInvite(true);
+    triggerHaptic("medium");
+    try {
+      await Api.post("/battles/invite", {
+        guest_id: selectedOpponent.id,
+        penalty_task: penaltyTask.trim() || "30 приседаний в прямом эфире",
+        duration_seconds: battleDuration
+      });
+      triggerHaptic("success");
+      alert(`⚔️ Вызов успешно отправлен @${selectedOpponent.username}! Оппоненту отправлено уведомление в Telegram-бот.`);
+      setShowInviteModal(false);
+      setSelectedOpponent(null);
+      setInviteSearchQuery("");
+      setSearchResults([]);
+      loadBattleData();
+    } catch (err) {
+      triggerHaptic("error");
+      alert("Не удалось отправить вызов: " + (err.message || "Ошибка"));
+    } finally {
+      setIsSendingInvite(false);
+    }
+  };
+
   useEffect(() => {
     loadBattleData();
     loadCatalog();
@@ -120,12 +174,184 @@ export function BattlesView({ user, t, onUpdateCoins }) {
     setCommentInput("");
   };
 
+  const renderInviteModal = () => (
+    showInviteModal && (
+      <div
+        className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex flex-col justify-end sm:justify-center p-0 sm:p-4 select-none animate-in fade-in"
+        onClick={() => setShowInviteModal(false)}
+      >
+        <div
+          className="bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl max-w-sm w-full mx-auto p-4 space-y-3.5 shadow-2xl animate-in slide-in-from-bottom duration-200"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+            <div className="flex items-center space-x-2">
+              <span className="text-xl">⚔️</span>
+              <h3 className="text-sm font-black text-white">Вызов на PK Баттл</h3>
+            </div>
+            <button
+              onClick={() => setShowInviteModal(false)}
+              className="text-slate-400 hover:text-white text-lg p-1"
+            >
+              ✕
+            </button>
+          </div>
+
+          {/* Step 1: Select Opponent */}
+          <div>
+            <label className="text-[11px] font-bold text-slate-300 block mb-1">
+              Выберите соперника (поиск по имени / юзернейму):
+            </label>
+            {selectedOpponent ? (
+              <div className="flex items-center justify-between bg-slate-800/80 p-2.5 rounded-xl border border-pink-500/50">
+                <div className="flex items-center space-x-2">
+                  <img
+                    src={selectedOpponent.avatar_url || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='50' fill='%231e293b'/%3E%3Ccircle cx='50' cy='38' r='18' fill='%2364748b'/%3E%3Cpath d='M22 84 C22 66, 34 58, 50 58 C66 58, 78 66, 78 84 Z' fill='%2364748b'/%3E%3C/svg%3E"}
+                    className="w-8 h-8 rounded-full object-cover border border-pink-500"
+                  />
+                  <div>
+                    <span className="text-xs font-bold text-white block">
+                      {selectedOpponent.first_name || selectedOpponent.username}
+                    </span>
+                    <span className="text-[10px] text-pink-400 font-mono">
+                      @{selectedOpponent.username}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedOpponent(null)}
+                  className="text-[11px] text-slate-400 hover:text-white px-2 py-1 rounded bg-slate-700"
+                >
+                  Изменить
+                </button>
+              </div>
+            ) : (
+              <div>
+                <input
+                  type="text"
+                  value={inviteSearchQuery}
+                  onChange={(e) => handleSearchOpponent(e.target.value)}
+                  placeholder="Введите @username или имя..."
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-pink-500"
+                />
+                {searchResults.length > 0 && (
+                  <div className="mt-1.5 max-h-36 overflow-y-auto space-y-1 bg-slate-950 p-1.5 rounded-xl border border-slate-800">
+                    {searchResults.map((opp) => (
+                      <div
+                        key={opp.id}
+                        onClick={() => {
+                          setSelectedOpponent(opp);
+                          setSearchResults([]);
+                        }}
+                        className="flex items-center space-x-2 p-1.5 hover:bg-slate-800 rounded-lg cursor-pointer"
+                      >
+                        <img
+                          src={opp.avatar_url || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='50' fill='%231e293b'/%3E%3Ccircle cx='50' cy='38' r='18' fill='%2364748b'/%3E%3Cpath d='M22 84 C22 66, 34 58, 50 58 C66 58, 78 66, 78 84 Z' fill='%2364748b'/%3E%3C/svg%3E"}
+                          className="w-6 h-6 rounded-full object-cover"
+                        />
+                        <span className="text-xs font-bold text-white">@{opp.username}</span>
+                        <span className="text-[10px] text-slate-400 truncate">{opp.first_name}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Step 2: Penalty Task */}
+          <div>
+            <label className="text-[11px] font-bold text-slate-300 block mb-1">
+              Штрафное задание для проигравшего:
+            </label>
+            <div className="grid grid-cols-2 gap-1.5 mb-1.5">
+              {[
+                "30 приседаний в прямом эфире",
+                "Спеть куплет песни без музыки",
+                "Съесть дольку лимона без эмоций",
+                "Позвонить другу и сказать что женишься"
+              ].map((task) => (
+                <button
+                  key={task}
+                  type="button"
+                  onClick={() => setPenaltyTask(task)}
+                  className={`p-1.5 text-left rounded-lg text-[10px] font-medium border transition ${
+                    penaltyTask === task
+                      ? "bg-pink-600/30 text-pink-300 border-pink-500 font-bold"
+                      : "bg-slate-950 text-slate-400 border-slate-800"
+                  }`}
+                >
+                  {task}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              value={penaltyTask}
+              onChange={(e) => setPenaltyTask(e.target.value)}
+              placeholder="Или напишите своё задание..."
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-pink-500"
+            />
+          </div>
+
+          {/* Step 3: Duration */}
+          <div>
+            <label className="text-[11px] font-bold text-slate-300 block mb-1">
+              Длительность раунда:
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { sec: 180, label: "3 мин" },
+                { sec: 300, label: "5 мин" },
+                { sec: 600, label: "10 мин" }
+              ].map((d) => (
+                <button
+                  key={d.sec}
+                  type="button"
+                  onClick={() => setBattleDuration(d.sec)}
+                  className={`py-1.5 rounded-lg text-[11px] font-bold border transition ${
+                    battleDuration === d.sec
+                      ? "bg-amber-600/30 text-amber-300 border-amber-500"
+                      : "bg-slate-950 text-slate-400 border-slate-800"
+                  }`}
+                >
+                  {d.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Submit Button */}
+          <button
+            onClick={handleSendInvite}
+            disabled={isSendingInvite || !selectedOpponent}
+            className="w-full bg-gradient-to-r from-red-600 via-pink-600 to-amber-500 hover:opacity-90 text-white font-black py-3 rounded-xl text-xs shadow-xl shadow-red-600/30 transition-all active:scale-98 disabled:opacity-50"
+          >
+            {isSendingInvite ? "Отправка вызова..." : "⚔️ Вызвать на баттл"}
+          </button>
+        </div>
+      </div>
+    )
+  );
+
   if (!battle) {
     return (
       <div className="h-[80vh] flex flex-col items-center justify-center text-slate-400 p-6 text-center">
         <span className="text-4xl mb-3">⚔️</span>
         <h3 className="text-lg font-bold text-white mb-1">Нет активных PK Баттлов</h3>
-        <p className="text-xs text-slate-400">Баттлы запускаются автоматически или по прямому вызову через Telegram-бота.</p>
+        <p className="text-xs text-slate-400 mb-4">Баттлы запускаются автоматически или по прямому вызову через Telegram-бота.</p>
+        <button
+          onClick={() => {
+            triggerHaptic("medium");
+            setShowInviteModal(true);
+          }}
+          className="bg-gradient-to-r from-red-600 via-pink-600 to-amber-500 hover:opacity-90 text-white font-black py-3 px-6 rounded-2xl text-xs shadow-xl shadow-red-600/30 active:scale-95 transition flex items-center space-x-2"
+        >
+          <span>⚔️</span>
+          <span>Вызвать соперника на баттл</span>
+        </button>
+        {renderInviteModal()}
       </div>
     );
   }
@@ -143,15 +369,27 @@ export function BattlesView({ user, t, onUpdateCoins }) {
       {/* Top Header: Scores & Timer */}
       <div className="absolute top-2 left-2 right-2 z-30 flex flex-col items-center">
         {/* Timer & Penalty banner */}
-        <div className="bg-slate-950/80 backdrop-blur-md border border-slate-800 rounded-full px-4 py-1 flex items-center space-x-2 text-xs mb-2 shadow-lg">
-          <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-          <span className="text-white font-extrabold font-mono">
-            {minutes}:{seconds < 10 ? `0${seconds}` : seconds}
-          </span>
-          <span className="text-slate-400">|</span>
-          <span className="text-amber-400 font-semibold text-[11px] truncate max-w-[180px]">
-            {battle.penalty_task}
-          </span>
+        <div className="flex items-center space-x-2 mb-2">
+          <div className="bg-slate-950/80 backdrop-blur-md border border-slate-800 rounded-full px-4 py-1 flex items-center space-x-2 text-xs shadow-lg">
+            <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+            <span className="text-white font-extrabold font-mono">
+              {minutes}:{seconds < 10 ? `0${seconds}` : seconds}
+            </span>
+            <span className="text-slate-400">|</span>
+            <span className="text-amber-400 font-semibold text-[11px] truncate max-w-[140px]">
+              {battle.penalty_task}
+            </span>
+          </div>
+          <button
+            onClick={() => {
+              triggerHaptic("light");
+              setShowInviteModal(true);
+            }}
+            className="bg-red-600 hover:bg-red-500 text-white font-bold text-[11px] px-2.5 py-1 rounded-full border border-red-400/30 shadow-md active:scale-95 transition flex items-center space-x-1"
+          >
+            <span>⚔️</span>
+            <span>Вызов</span>
+          </button>
         </div>
 
         {/* Dynamic Score Bar */}
@@ -375,6 +613,8 @@ export function BattlesView({ user, t, onUpdateCoins }) {
           </div>
         </div>
       )}
+      {/* Invite Modal */}
+      {renderInviteModal()}
     </div>
   );
 }
