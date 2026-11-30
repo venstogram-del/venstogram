@@ -233,9 +233,40 @@ async def create_post(
     await db.commit()
     await db.refresh(post)
 
+    post_data = {
+        "id": post.id,
+        "caption": post.caption,
+        "media_urls": post.media_urls or [],
+        "media_type": post.media_type or "image",
+        "location": post.location or "",
+        "hashtags": post.hashtags or [],
+        "likes_count": post.likes_count,
+        "views_count": post.views_count,
+        "comments_count": post.comments_count,
+        "is_liked": False,
+        "is_saved": False,
+        "created_at": post.created_at.isoformat() if post.created_at else None,
+        "author": {
+            "id": current_user.id,
+            "username": current_user.username,
+            "first_name": current_user.first_name,
+            "last_name": current_user.last_name,
+            "avatar_url": current_user.avatar_url,
+            "is_verified": current_user.is_verified,
+            "badge_type": getattr(current_user, "badge_type", "blue")
+        }
+    }
+
+    try:
+        from app.websocket.manager import ws_manager
+        await ws_manager.broadcast({"event": "new_post", "post": post_data})
+    except Exception as e:
+        print(f"[WebSocket Post Broadcast Error] {e}")
+
     return {
         "status": "ok",
         "post_id": post.id,
+        "post": post_data,
         "moderation_status": "approved",
         "message": "Post created successfully"
     }

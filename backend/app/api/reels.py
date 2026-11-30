@@ -266,6 +266,8 @@ async def create_reel(
         "id": reel.id,
         "video_url": reel.video_url,
         "thumbnail_url": reel.thumbnail_url or "",
+        "media_urls": [reel.video_url] if reel.video_url else [],
+        "media_type": "video",
         "caption": reel.caption or "",
         "audio_title": reel.audio_title,
         "audio_author": reel.audio_author,

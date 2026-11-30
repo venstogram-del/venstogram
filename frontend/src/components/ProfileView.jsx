@@ -9,6 +9,7 @@ import { FollowListModal } from "./FollowListModal.jsx";
 
 export function ProfileView({
   user,
+  contentVersion = 0,
   t,
   lang,
   onLanguageChange,
@@ -150,6 +151,36 @@ export function ProfileView({
     if (user?.id) {
       loadUserContent();
     }
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (contentVersion > 0) {
+      loadUserContent();
+    }
+  }, [contentVersion]);
+
+  useEffect(() => {
+    const handlePostCreatedEvent = (e) => {
+      const { post, reel } = e.detail || {};
+      if (post) {
+        setUserPosts((prev) => [post, ...prev.filter((p) => p.id !== post.id)]);
+      }
+      if (reel) {
+        const reelItem = {
+          ...reel,
+          item_type: "reel",
+          media_type: "video",
+          media_urls: reel.media_urls?.length ? reel.media_urls : (reel.video_url ? [reel.video_url] : [])
+        };
+        setUserReels((prev) => [reelItem, ...prev.filter((r) => r.id !== reel.id)]);
+      }
+      loadUserContent();
+    };
+
+    window.addEventListener("vensto_post_created", handlePostCreatedEvent);
+    return () => {
+      window.removeEventListener("vensto_post_created", handlePostCreatedEvent);
+    };
   }, [user?.id]);
 
   useEffect(() => {
@@ -394,12 +425,23 @@ export function ProfileView({
   });
   const totalPublicationsCount = uniqueUserPosts.length + (userReels || []).length;
 
+  // Combined publications for the main Grid (posts + reels, deduplicated and sorted by date)
+  const allUserPublications = [
+    ...uniqueUserPosts.map((p) => ({ ...p, item_type: p.item_type || "post" })),
+    ...userReels.map((r) => ({
+      ...r,
+      item_type: "reel",
+      media_type: "video",
+      media_urls: r.media_urls?.length ? r.media_urls : (r.video_url ? [r.video_url] : [])
+    }))
+  ].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+
   const displayList =
     activeTab === "reels"
       ? userReels
       : activeTab === "saved"
       ? savedItems
-      : uniqueUserPosts;
+      : allUserPublications;
 
   const userTheme = user?.profile_theme || (user?.role === "director" ? "gold_founder" : "default");
   const isDirector = user?.role === "director";

@@ -40,6 +40,7 @@ export function App() {
   const [posts, setPosts] = useState([]);
   const [storiesGroups, setStoriesGroups] = useState([]);
   const [reels, setReels] = useState([]);
+  const [contentVersion, setContentVersion] = useState(0);
 
   // Theme: Ultra-Modern Clean White Theme with Crisp Black Text
   const theme = "light";
@@ -414,7 +415,7 @@ export function App() {
         id: newReel.id,
         item_type: "reel",
         caption: newReel.caption || "",
-        media_urls: [newReel.video_url],
+        media_urls: newReel.media_urls || [newReel.video_url],
         media_type: "video",
         video_url: newReel.video_url,
         likes_count: 0,
@@ -434,6 +435,17 @@ export function App() {
       ]);
       setReels((prev) => [newReel, ...prev.filter((r) => r.id !== newReel.id)]);
     }
+
+    setContentVersion((prev) => prev + 1);
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("vensto_post_created", {
+          detail: { post: newPost, reel: newReel }
+        })
+      );
+    }
+
     loadAllContent();
   };
 
@@ -589,6 +601,7 @@ export function App() {
         {activeTab === "profile" && (
           <ProfileView
             user={user}
+            contentVersion={contentVersion}
             t={t}
             lang={lang}
             theme={theme}

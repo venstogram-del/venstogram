@@ -131,14 +131,24 @@ export function CreatePostModal({ t, onClose, onPostCreated, dataSaver }) {
           thumbnail_url: ""
         });
         if (reelRes && reelRes.reel) {
-          createdReel = reelRes.reel;
+          createdReel = {
+            ...reelRes.reel,
+            media_urls: reelRes.reel.media_urls || [uploadRes.url],
+            media_type: "video"
+          };
         } else {
           createdReel = {
             id: reelRes?.reel_id || Date.now(),
             video_url: uploadRes.url,
+            media_urls: [uploadRes.url],
+            media_type: "video",
             caption: caption,
             likes_count: 0,
-            comments_count: 0
+            views_count: 0,
+            comments_count: 0,
+            is_liked: false,
+            is_saved: false,
+            created_at: new Date().toISOString()
           };
         }
       } else {
@@ -150,7 +160,26 @@ export function CreatePostModal({ t, onClose, onPostCreated, dataSaver }) {
           hashtags
         });
         if (postRes && postRes.post) {
-          createdPost = postRes.post;
+          createdPost = {
+            ...postRes.post,
+            media_urls: postRes.post.media_urls || [uploadRes.url],
+            media_type: postRes.post.media_type || "image"
+          };
+        } else {
+          createdPost = {
+            id: postRes?.post_id || Date.now(),
+            caption,
+            media_urls: [uploadRes.url],
+            media_type: "image",
+            location: location.trim(),
+            hashtags,
+            likes_count: 0,
+            views_count: 0,
+            comments_count: 0,
+            is_liked: false,
+            is_saved: false,
+            created_at: new Date().toISOString()
+          };
         }
       }
 
