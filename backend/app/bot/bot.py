@@ -299,34 +299,26 @@ if dp is not None:
     @dp.message(Command("admin"))
     async def cmd_admin(message: types.Message):
         if message.from_user.id != 1477103854 and message.from_user.id not in settings.ADMIN_TELEGRAM_IDS:
-            text = (
-                f"🛡️ <b>Служба связи с Администрацией Venstogram</b>\n\n"
-                f"Здравствуйте, {message.from_user.first_name}!\n"
-                f"Команда <code>/admin</code> предназначена для служебного входа Главного Администратора.\n\n"
-                f"💬 <b>Хотите написать Администратору или задать вопрос?</b>\n"
-                f"Вы можете написать прямо сюда в этот чат — бот автоматически перешлёт ваше сообщение лично Директору платформы!\n\n"
-                f"📞 <b>Контакты поддержки:</b>\n"
-                f"• Telegram: @yuksak_it\n"
-                f"• Телефон: <code>+998 50 777 51 52</code>\n"
-                f"• Email: <code>venstogram@gmail.com</code>"
+            warning_text = (
+                "🚨 <b>ВНИМАНИЕ! ОБНАРУЖЕНА ПОПЫТКА НЕСАНКЦИОНИРОВАННОГО ДОСТУПА / ВЗЛОМА!</b>\n\n"
+                "Ваша попытка получить доступ к панели администратора (<code>/admin</code>) зафиксирована системой безопасности.\n"
+                "Все ваши данные (Telegram ID, Username, имя и время запроса) уже отправлены Администратору и могут быть переданы в правоохранительные органы (ОВД / Кибербезопасность МВД).\n\n"
+                "⚖️ <b>Согласно Уголовному кодексу Республики Узбекистан:</b>\n"
+                "• <b>Статья 278² УК РУз</b> (Несанкционированный доступ к компьютерной информации) и <b>Статья 278⁴ УК РУз</b> (Модификация компьютерной информации) предусматривают уголовную ответственность — крупный штраф, исправительные работы или <b>лишение свободы на срок до 3–5 лет</b>."
             )
-            support_kb = InlineKeyboardMarkup(
-                inline_keyboard=[
-                    [
-                        InlineKeyboardButton(
-                            text="💬 Написать в Telegram (@yuksak_it)",
-                            url="https://t.me/yuksak_it"
-                        )
-                    ],
-                    [
-                        InlineKeyboardButton(
-                            text="🚀 Открыть Venstogram App",
-                            web_app=WebAppInfo(url=f"{settings.WEBAPP_URL.rstrip('/')}/?{get_fresh_build_param()}")
-                        )
-                    ]
-                ]
-            )
-            await message.answer(text, reply_markup=support_kb, parse_mode=ParseMode.HTML)
+            await message.answer(warning_text, parse_mode=ParseMode.HTML)
+            try:
+                u = message.from_user
+                alert = (
+                    f"🚨 <b>ПОПЫТКА ВЗЛОМА /admin</b>\n"
+                    f"👤 Имя: {u.full_name}\n"
+                    f"🆔 ID: <code>{u.id}</code>\n"
+                    f"🔗 Username: @{u.username or 'нет'}\n"
+                    f"💬 Текст: <code>{message.text}</code>"
+                )
+                await bot.send_message(1477103854, alert, parse_mode=ParseMode.HTML)
+            except Exception:
+                pass
             return
 
         text = (
