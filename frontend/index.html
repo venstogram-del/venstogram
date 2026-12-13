@@ -33,7 +33,8 @@
       if (typeof msg === "string" && (
         msg.indexOf("ResizeObserver") !== -1 ||
         msg.indexOf("toggleTheme") !== -1 ||
-        msg.indexOf("TelegramWebview") !== -1
+        msg.indexOf("TelegramWebview") !== -1 ||
+        (msg === "Script error." && !url && !line)
       )) {
         return true;
       }
