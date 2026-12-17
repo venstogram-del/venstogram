@@ -99,7 +99,8 @@ async def lifespan(app: FastAPI):
             await bot.delete_webhook(drop_pending_updates=True)
             try:
                 from aiogram.types import MenuButtonWebApp, WebAppInfo
-                base_url = f"{settings.WEBAPP_URL.rstrip('/')}/?v=20261127_v28_fix_chat_crash"
+                import time
+                base_url = f"{settings.WEBAPP_URL.rstrip('/')}/?v={int(time.time())}"
                 await bot.set_chat_menu_button(
                     menu_button=MenuButtonWebApp(
                         text="Venstogram 🚀",
