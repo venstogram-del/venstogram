@@ -110,7 +110,22 @@ async def lifespan(app: FastAPI):
             except Exception as mb_err:
                 print(f"[Venstogram Bot] Menu button note: {mb_err}")
 
-            bot_polling_task = asyncio.create_task(dp.start_polling(bot, drop_pending_updates=True))
+            async def _run_bot_polling():
+                while True:
+                    try:
+                        await dp.start_polling(
+                            bot,
+                            drop_pending_updates=True,
+                            handle_signals=False,
+                        )
+                        break
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as poll_err:
+                        print(f"[Venstogram Bot] Polling error: {poll_err}. Retrying in 5s...")
+                        await asyncio.sleep(5)
+
+            bot_polling_task = asyncio.create_task(_run_bot_polling())
         except Exception as e:
             print(f"[Venstogram Bot] Error starting polling: {e}")
 
