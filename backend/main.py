@@ -23,6 +23,14 @@ from app.bot.bot import bot, dp, init_bot_cache
 
 bot_polling_task: asyncio.Task = None
 keepalive_task: asyncio.Task = None
+bot_status = {
+    "configured": False,
+    "polling_active": False,
+    "attempts": 0,
+    "menu_button_updated": False,
+    "last_error": None,
+    "last_started_at": None,
+}
 
 async def anti_sleep_keepalive():
     """
@@ -92,43 +100,55 @@ async def lifespan(app: FastAPI):
     keepalive_task = asyncio.create_task(anti_sleep_keepalive())
     print("[Venstogram] Anti-Sleep 24/7 Daemon activated.")
 
-    # 4. Start Aiogram Bot Polling in background
+    # 4. Start Aiogram Bot Polling in background with resilient retry loop
+    bot_status["configured"] = bool(bot and dp)
     if bot and dp:
-        try:
-            print("[Venstogram] Clearing webhook and launching Telegram Bot polling...")
-            await bot.delete_webhook(drop_pending_updates=True)
-            try:
-                from aiogram.types import MenuButtonWebApp, WebAppInfo
-                import time
-                base_url = f"{settings.WEBAPP_URL.rstrip('/')}/?v={int(time.time())}"
-                await bot.set_chat_menu_button(
-                    menu_button=MenuButtonWebApp(
-                        text="Venstogram 🚀",
-                        web_app=WebAppInfo(url=base_url)
-                    )
-                )
-                print(f"[Venstogram Bot] Menu button configured with {base_url}")
-            except Exception as mb_err:
-                print(f"[Venstogram Bot] Menu button note: {mb_err}")
+        async def _run_bot_polling():
+            from aiogram.types import MenuButtonWebApp, WebAppInfo
+            import time as _time
 
-            async def _run_bot_polling():
-                while True:
+            while True:
+                bot_status["attempts"] += 1
+                bot_status["polling_active"] = False
+                try:
+                    print(f"[Venstogram Bot] Polling startup attempt #{bot_status['attempts']}...")
+                    await bot.delete_webhook(drop_pending_updates=False)
                     try:
-                        await dp.start_polling(
-                            bot,
-                            drop_pending_updates=True,
-                            handle_signals=False,
+                        base_url = f"{settings.WEBAPP_URL.rstrip('/')}/?v={int(_time.time())}"
+                        await bot.set_chat_menu_button(
+                            menu_button=MenuButtonWebApp(
+                                text="Venstogram 🚀",
+                                web_app=WebAppInfo(url=base_url)
+                            )
                         )
-                        break
-                    except asyncio.CancelledError:
-                        raise
-                    except Exception as poll_err:
-                        print(f"[Venstogram Bot] Polling error: {poll_err}. Retrying in 5s...")
-                        await asyncio.sleep(5)
+                        bot_status["menu_button_updated"] = True
+                        print(f"[Venstogram Bot] Menu button configured with {base_url}")
+                    except Exception as mb_err:
+                        print(f"[Venstogram Bot] Menu button note: {mb_err}")
 
-            bot_polling_task = asyncio.create_task(_run_bot_polling())
-        except Exception as e:
-            print(f"[Venstogram Bot] Error starting polling: {e}")
+                    bot_status["polling_active"] = True
+                    bot_status["last_started_at"] = datetime.now(timezone.utc).isoformat()
+                    bot_status["last_error"] = None
+                    await dp.start_polling(
+                        bot,
+                        drop_pending_updates=False,
+                        handle_signals=False,
+                        close_bot_session=False,
+                    )
+                    bot_status["polling_active"] = False
+                    bot_status["last_error"] = "start_polling returned unexpectedly"
+                    print("[Venstogram Bot] start_polling exited; restarting in 5s...")
+                except asyncio.CancelledError:
+                    bot_status["polling_active"] = False
+                    raise
+                except Exception as poll_err:
+                    bot_status["polling_active"] = False
+                    bot_status["last_error"] = f"{type(poll_err).__name__}: {poll_err}"
+                    print(f"[Venstogram Bot] Polling error: {bot_status['last_error']}. Retrying in 5s...")
+                await asyncio.sleep(5)
+
+        bot_polling_task = asyncio.create_task(_run_bot_polling())
+        print("[Venstogram] Bot polling watchdog task started.")
 
     yield
 
@@ -256,6 +276,7 @@ async def health_check():
         "version": BOT_VERSION,
         "started_at": server_start_time,
         "keep_alive": True,
+        "bot": bot_status,
         "server_time": datetime.now(timezone.utc).isoformat(),
         "platform": "Venstogram Engine 24/7"
     })
