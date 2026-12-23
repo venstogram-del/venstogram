@@ -671,10 +671,10 @@ export function FeedView({ posts = [], setPosts, t, onOpenProfile, user }) {
                 <span className="text-[11px] text-slate-400 font-medium">@{ads[index % ads.length].advertiser_name}</span>
               </div>
 
-              {ads[index % ads.length].image_url && (
+              {(ads[index % ads.length].media_url || ads[index % ads.length].image_url) && (
                 <div className="relative aspect-video rounded-xl overflow-hidden bg-slate-950">
                   <img
-                    src={ads[index % ads.length].image_url}
+                    src={ads[index % ads.length].media_url || ads[index % ads.length].image_url}
                     alt={ads[index % ads.length].title}
                     className="w-full h-full object-cover"
                   />

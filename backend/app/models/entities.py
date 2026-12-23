@@ -427,14 +427,29 @@ class SponsoredAd(Base):
     description = Column(Text, default="")
     media_url = Column(String(512), nullable=False)
     cta_text = Column(String(64), default="Подробнее")
-    target_url = Column(String(512), nullable=False) # Telegram channel or Website
+    target_url = Column(String(512), nullable=False) # Website, Telegram channel, or Instagram profile link
     placement = Column(String(32), default="feed") # feed, stories, reels
     status = Column(String(32), default="active") # active, paused, completed
     advertiser_name = Column(String(128), default="Venstogram Partner")
+    client_phone = Column(String(64), default="")
     budget_uzs = Column(Float, default=0.0)
+    spent_uzs = Column(Float, default=0.0)
+    cpc_uzs = Column(Float, default=0.0)
+    cpm_uzs = Column(Float, default=0.0)
+    target_city = Column(String(64), default="all") # all or specific city name
+    pacing_mode = Column(String(32), default="smooth") # smooth, turbo
+    max_views_per_hour = Column(Integer, default=0) # 0 = unlimited
+    target_views = Column(Integer, default=0) # 0 = unlimited
+    target_clicks = Column(Integer, default=0) # 0 = unlimited
+    priority = Column(Integer, default=0) # higher appears first
+    auto_stop_on_budget = Column(Boolean, default=True)
+    last_hour_window = Column(DateTime, nullable=True)
+    current_hour_views = Column(Integer, default=0)
     views_count = Column(Integer, default=0)
     clicks_count = Column(Integer, default=0)
     created_at = Column(DateTime, default=utcnow)
+    updated_at = Column(DateTime, default=utcnow)
+    completed_at = Column(DateTime, nullable=True)
 
 
 class SavedItem(Base):

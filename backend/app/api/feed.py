@@ -653,38 +653,102 @@ async def delete_post_comment(
 # ============================================================================
 
 @router.get("/ads/active")
-async def get_active_sponsored_ads(db: AsyncSession = Depends(get_db)):
+async def get_active_sponsored_ads(
+    city: Optional[str] = None,
+    db: AsyncSession = Depends(get_db)
+):
     from app.models.entities import SponsoredAd
+    from datetime import datetime, timezone, timedelta
+
+    now = datetime.now(timezone.utc)
     res = await db.execute(
-        select(SponsoredAd).where(SponsoredAd.status == "active").order_by(desc(SponsoredAd.created_at)).limit(10)
+        select(SponsoredAd)
+        .where(SponsoredAd.status == "active")
+        .order_by(desc(SponsoredAd.priority), desc(SponsoredAd.created_at))
+        .limit(25)
     )
-    ads = res.scalars().all()
-    for a in ads:
-        a.views_count += 1
-    await db.commit()
+    all_ads = res.scalars().all()
+    clean_city = (city or "").strip().lower()
+
+    eligible = []
+    dirty = False
+    for a in all_ads:
+        # Geo targeting check
+        ad_city = (a.target_city or "all").strip().lower()
+        if ad_city != "all" and clean_city and ad_city != clean_city:
+            continue
+
+        # Smooth hourly pacing check
+        if a.pacing_mode == "smooth" and (a.max_views_per_hour or 0) > 0:
+            win = a.last_hour_window
+            if win is not None and win.tzinfo is None:
+                win = win.replace(tzinfo=timezone.utc)
+            if win is None or (now - win) >= timedelta(hours=1):
+                a.last_hour_window = now
+                a.current_hour_views = 0
+                dirty = True
+            elif (a.current_hour_views or 0) >= a.max_views_per_hour:
+                continue
+
+        # Count impression and spend CPM if configured
+        a.views_count = int(a.views_count or 0) + 1
+        a.current_hour_views = int(a.current_hour_views or 0) + 1
+        if (a.cpm_uzs or 0) > 0:
+            a.spent_uzs = float(a.spent_uzs or 0.0) + (float(a.cpm_uzs) / 1000.0)
+        dirty = True
+
+        # Auto-stop when budget or target_views reached
+        if a.auto_stop_on_budget is not False:
+            hit_views = (a.target_views or 0) > 0 and a.views_count >= a.target_views
+            hit_budget = (a.budget_uzs or 0) > 0 and (a.spent_uzs or 0) >= a.budget_uzs
+            if hit_views or hit_budget:
+                a.status = "completed"
+                a.completed_at = now
+
+        eligible.append(a)
+        if len(eligible) >= 10:
+            break
+
+    if dirty:
+        await db.commit()
+
     return [
         {
             "id": a.id,
             "title": a.title,
             "description": a.description,
             "media_url": a.media_url,
+            "image_url": a.media_url,
             "cta_text": a.cta_text,
             "target_url": a.target_url,
             "placement": a.placement,
             "advertiser_name": a.advertiser_name,
-            "views_count": a.views_count
+            "target_city": a.target_city or "all",
+            "priority": int(a.priority or 0),
+            "views_count": int(a.views_count or 0),
+            "clicks_count": int(a.clicks_count or 0),
         }
-        for a in ads
+        for a in eligible
     ]
 
 
 @router.post("/ads/{ad_id}/click")
 async def click_sponsored_ad(ad_id: int, db: AsyncSession = Depends(get_db)):
     from app.models.entities import SponsoredAd
+    from datetime import datetime, timezone
+
     res = await db.execute(select(SponsoredAd).where(SponsoredAd.id == ad_id))
     ad = res.scalars().first()
     if ad:
-        ad.clicks_count += 1
+        ad.clicks_count = int(ad.clicks_count or 0) + 1
+        if (ad.cpc_uzs or 0) > 0:
+            ad.spent_uzs = float(ad.spent_uzs or 0.0) + float(ad.cpc_uzs)
+        if ad.auto_stop_on_budget is not False:
+            hit_clicks = (ad.target_clicks or 0) > 0 and ad.clicks_count >= ad.target_clicks
+            hit_budget = (ad.budget_uzs or 0) > 0 and (ad.spent_uzs or 0) >= ad.budget_uzs
+            if hit_clicks or hit_budget:
+                ad.status = "completed"
+                ad.completed_at = datetime.now(timezone.utc)
         await db.commit()
     return {"status": "ok"}
 

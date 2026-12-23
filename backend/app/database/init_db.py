@@ -50,7 +50,22 @@ async def init_models():
             "ALTER TABLE users ADD COLUMN allow_calls VARCHAR(32) DEFAULT 'all'",
             "ALTER TABLE stories ADD COLUMN is_close_friends BOOLEAN DEFAULT 0",
             "ALTER TABLE reel_comments ADD COLUMN parent_id INTEGER",
-            "ALTER TABLE reels ADD COLUMN moderation_status VARCHAR(32) DEFAULT 'approved'"
+            "ALTER TABLE reels ADD COLUMN moderation_status VARCHAR(32) DEFAULT 'approved'",
+            "ALTER TABLE sponsored_ads ADD COLUMN client_phone VARCHAR(64) DEFAULT ''",
+            "ALTER TABLE sponsored_ads ADD COLUMN spent_uzs FLOAT DEFAULT 0.0",
+            "ALTER TABLE sponsored_ads ADD COLUMN cpc_uzs FLOAT DEFAULT 0.0",
+            "ALTER TABLE sponsored_ads ADD COLUMN cpm_uzs FLOAT DEFAULT 0.0",
+            "ALTER TABLE sponsored_ads ADD COLUMN target_city VARCHAR(64) DEFAULT 'all'",
+            "ALTER TABLE sponsored_ads ADD COLUMN pacing_mode VARCHAR(32) DEFAULT 'smooth'",
+            "ALTER TABLE sponsored_ads ADD COLUMN max_views_per_hour INTEGER DEFAULT 0",
+            "ALTER TABLE sponsored_ads ADD COLUMN target_views INTEGER DEFAULT 0",
+            "ALTER TABLE sponsored_ads ADD COLUMN target_clicks INTEGER DEFAULT 0",
+            "ALTER TABLE sponsored_ads ADD COLUMN priority INTEGER DEFAULT 0",
+            "ALTER TABLE sponsored_ads ADD COLUMN auto_stop_on_budget BOOLEAN DEFAULT 1",
+            "ALTER TABLE sponsored_ads ADD COLUMN last_hour_window DATETIME",
+            "ALTER TABLE sponsored_ads ADD COLUMN current_hour_views INTEGER DEFAULT 0",
+            "ALTER TABLE sponsored_ads ADD COLUMN updated_at DATETIME",
+            "ALTER TABLE sponsored_ads ADD COLUMN completed_at DATETIME"
         ]:
             try:
                 await conn.execute(text(col_sql))

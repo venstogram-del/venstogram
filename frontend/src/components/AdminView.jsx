@@ -46,7 +46,7 @@ export function AdminView({ user, t }) {
   const [reclaimTarget, setReclaimTarget] = useState("");
   const [reclaiming, setReclaiming] = useState(false);
 
-  // Ads management state
+  // Ads management state (Campaign Control Panel)
   const [ads, setAds] = useState([]);
   const [showCreateAdModal, setShowCreateAdModal] = useState(false);
   const [adTitle, setAdTitle] = useState("");
@@ -55,8 +55,21 @@ export function AdminView({ user, t }) {
   const [adTargetUrl, setAdTargetUrl] = useState("");
   const [adCtaText, setAdCtaText] = useState("Перейти ↗");
   const [adAdvertiser, setAdAdvertiser] = useState("");
-  const [adBudget, setAdBudget] = useState("100");
+  const [adClientPhone, setAdClientPhone] = useState("");
+  const [adBudget, setAdBudget] = useState("1000000");
+  const [adCpc, setAdCpc] = useState("500");
+  const [adCpm, setAdCpm] = useState("0");
+  const [adTargetCity, setAdTargetCity] = useState("all");
+  const [adPacingMode, setAdPacingMode] = useState("smooth");
+  const [adMaxViewsPerHour, setAdMaxViewsPerHour] = useState("200");
+  const [adTargetViews, setAdTargetViews] = useState("0");
+  const [adTargetClicks, setAdTargetClicks] = useState("0");
+  const [adPriority, setAdPriority] = useState("0");
+  const [adAutoStop, setAdAutoStop] = useState(true);
   const [savingAd, setSavingAd] = useState(false);
+  const [editingAd, setEditingAd] = useState(null);
+  const [adReportModal, setAdReportModal] = useState(null);
+  const [broadcastingAdId, setBroadcastingAdId] = useState(null);
 
   // Gift username for free state
   const [showGiftModal, setShowGiftModal] = useState(false);
@@ -522,8 +535,18 @@ export function AdminView({ user, t }) {
         image_url: adImageUrl.trim() || undefined,
         target_url: adTargetUrl.trim(),
         cta_text: adCtaText.trim() || "Перейти ↗",
-        advertiser_name: adAdvertiser.trim() || "Sponsor",
-        budget_usd: parseFloat(adBudget) || 100
+        advertiser_name: adAdvertiser.trim() || "Partner",
+        client_phone: adClientPhone.trim(),
+        budget_uzs: parseFloat(adBudget) || 0,
+        cpc_uzs: parseFloat(adCpc) || 0,
+        cpm_uzs: parseFloat(adCpm) || 0,
+        target_city: adTargetCity || "all",
+        pacing_mode: adPacingMode || "smooth",
+        max_views_per_hour: adPacingMode === "smooth" ? (parseInt(adMaxViewsPerHour, 10) || 0) : 0,
+        target_views: parseInt(adTargetViews, 10) || 0,
+        target_clicks: parseInt(adTargetClicks, 10) || 0,
+        priority: parseInt(adPriority, 10) || 0,
+        auto_stop_on_budget: Boolean(adAutoStop)
       });
       alert(res.message || "Рекламная кампания создана!");
       setShowCreateAdModal(false);
@@ -531,6 +554,7 @@ export function AdminView({ user, t }) {
       setAdDescription("");
       setAdImageUrl("");
       setAdTargetUrl("");
+      setAdClientPhone("");
       loadAds();
     } catch (err) {
       alert("Ошибка создания рекламы: " + err.message);
@@ -547,6 +571,84 @@ export function AdminView({ user, t }) {
       loadAds();
     } catch (err) {
       alert(err.message);
+    }
+  };
+
+  const handleBoostAdPriority = async (adId) => {
+    triggerHaptic("medium");
+    try {
+      const res = await Api.post(`/admin/ads/${adId}/priority`, {});
+      alert(res.message);
+      loadAds();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleSaveAdEdit = async (e) => {
+    e.preventDefault();
+    if (!editingAd) return;
+    setSavingAd(true);
+    triggerHaptic("medium");
+    try {
+      const res = await Api.patch(`/admin/ads/${editingAd.id}`, {
+        budget_uzs: parseFloat(editingAd.budget_uzs) || 0,
+        cpc_uzs: parseFloat(editingAd.cpc_uzs) || 0,
+        cpm_uzs: parseFloat(editingAd.cpm_uzs) || 0,
+        pacing_mode: editingAd.pacing_mode,
+        max_views_per_hour: editingAd.pacing_mode === "smooth" ? (parseInt(editingAd.max_views_per_hour, 10) || 0) : 0,
+        target_city: editingAd.target_city,
+        target_views: parseInt(editingAd.target_views, 10) || 0,
+        target_clicks: parseInt(editingAd.target_clicks, 10) || 0,
+        priority: parseInt(editingAd.priority, 10) || 0,
+        auto_stop_on_budget: Boolean(editingAd.auto_stop_on_budget),
+        client_phone: editingAd.client_phone || ""
+      });
+      alert(res.message || "Настройки обновлены!");
+      setEditingAd(null);
+      loadAds();
+    } catch (err) {
+      alert("Ошибка обновления: " + err.message);
+    } finally {
+      setSavingAd(false);
+    }
+  };
+
+  const handleOpenAdReport = async (adId) => {
+    triggerHaptic("light");
+    try {
+      const res = await Api.get(`/admin/ads/${adId}/report`);
+      setAdReportModal(res);
+    } catch (err) {
+      alert("Ошибка получения отчёта: " + err.message);
+    }
+  };
+
+  const handleSendAdReportToBot = async (adId) => {
+    triggerHaptic("medium");
+    try {
+      const res = await Api.get(`/admin/ads/${adId}/report?send_to_telegram=1`);
+      if (res.sent_to_telegram) {
+        alert("✅ Отчёт отправлен вам в чат с ботом в Telegram!");
+      } else {
+        alert("Не удалось отправить в Telegram (бот недоступен). Скопируйте текст отчёта вручную.");
+      }
+    } catch (err) {
+      alert("Ошибка отправки отчёта: " + err.message);
+    }
+  };
+
+  const handleBroadcastAd = async (ad) => {
+    if (!confirm(`Отправить уведомление о кампании «${ad.title}» всем активным пользователям бота?`)) return;
+    setBroadcastingAdId(ad.id);
+    triggerHaptic("heavy");
+    try {
+      const res = await Api.post(`/admin/ads/${ad.id}/broadcast`, {});
+      alert(res.message || "Рассылка завершена!");
+    } catch (err) {
+      alert("Ошибка рассылки: " + err.message);
+    } finally {
+      setBroadcastingAdId(null);
     }
   };
 
@@ -1757,100 +1859,229 @@ export function AdminView({ user, t }) {
       })()}
       )}
 
-      {/* Sponsored Ads Management Tab */}
-      {activeSubTab === "ads" && (
-        <div className="space-y-4">
-          <div className="bg-gradient-to-r from-indigo-950/70 via-purple-950/50 to-slate-900 border border-indigo-500/40 rounded-3xl p-4 flex items-center justify-between">
-            <div>
-              <span className="text-[10px] uppercase font-black tracking-widest text-indigo-400">
-                Монетизация & Рекламный кабинет
-              </span>
-              <h3 className="text-sm font-black text-white mt-0.5">
-                Коммерческая реклама в Ленте и Reels
-              </h3>
-              <p className="text-xs text-slate-300 mt-1">
-                Размещайте рекламные посты брендов и спонсоров за реальные средства
-              </p>
-            </div>
-            <button
-              onClick={() => setShowCreateAdModal(true)}
-              className="bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs px-3.5 py-2 rounded-xl shadow-lg shadow-indigo-600/30 transition active:scale-95 whitespace-nowrap"
-            >
-              + Создать
-            </button>
-          </div>
+      {/* Sponsored Ads Management Tab — Пульт управления рекламными кампаниями */}
+      {activeSubTab === "ads" && (() => {
+        const activeCount = ads.filter((a) => a.status === "active" || a.is_active).length;
+        const totalViews = ads.reduce((acc, a) => acc + Number(a.views_count || a.impressions_count || 0), 0);
+        const totalClicks = ads.reduce((acc, a) => acc + Number(a.clicks_count || 0), 0);
+        const totalBudget = ads.reduce((acc, a) => acc + Number(a.budget_uzs || 0), 0);
 
-          <div className="space-y-3">
-            {ads.length === 0 ? (
-              <div className="p-8 text-center bg-slate-900 border border-slate-800 rounded-3xl text-slate-400 text-xs">
-                Пока нет созданных рекламных кампаний. Нажмите "+ Создать".
+        return (
+          <div className="space-y-4">
+            <div className="bg-gradient-to-r from-indigo-950/80 via-purple-950/60 to-slate-900 border border-indigo-500/40 rounded-3xl p-4 flex items-center justify-between gap-2">
+              <div>
+                <span className="text-[10px] uppercase font-black tracking-widest text-indigo-400">
+                  Пульт управления кампаниями
+                </span>
+                <h3 className="text-sm font-black text-white mt-0.5">
+                  Нативная реклама Venstogram
+                </h3>
+                <p className="text-[11px] text-slate-300 mt-1">
+                  Геотаргетинг, лимиты показов, пауза, приоритет, авто-отчёт клиенту
+                </p>
               </div>
-            ) : (
-              ads.map((ad) => (
-                <div
-                  key={ad.id}
-                  className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-2">
-                      <span className={`w-2.5 h-2.5 rounded-full ${ad.is_active ? "bg-emerald-400 animate-pulse" : "bg-slate-500"}`} />
-                      <span className="text-xs font-black text-white">{ad.title}</span>
-                    </div>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${ad.is_active ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40" : "bg-slate-800 text-slate-400"}`}>
-                      {ad.is_active ? "🟢 Активна" : "⏸️ На паузе"}
-                    </span>
-                  </div>
+              <button
+                onClick={() => setShowCreateAdModal(true)}
+                className="bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs px-3 py-2.5 rounded-xl shadow-lg shadow-indigo-600/30 transition active:scale-95 whitespace-nowrap"
+              >
+                + Новый заказ
+              </button>
+            </div>
 
-                  <p className="text-xs text-slate-300">{ad.description}</p>
+            {/* Summary KPI Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-2.5">
+                <span className="text-[10px] text-slate-400 block">Активных</span>
+                <span className="text-base font-black text-emerald-400">{activeCount}</span>
+              </div>
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-2.5">
+                <span className="text-[10px] text-slate-400 block">Показы</span>
+                <span className="text-base font-black text-white">{totalViews.toLocaleString()}</span>
+              </div>
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-2.5">
+                <span className="text-[10px] text-slate-400 block">Клики</span>
+                <span className="text-base font-black text-sky-400">{totalClicks.toLocaleString()}</span>
+              </div>
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-2.5">
+                <span className="text-[10px] text-slate-400 block">Бюджет (сум)</span>
+                <span className="text-sm font-black text-amber-400">{Math.round(totalBudget).toLocaleString()}</span>
+              </div>
+            </div>
 
-                  <div className="grid grid-cols-3 gap-2 bg-slate-950 p-2.5 rounded-xl text-center text-xs">
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Показы:</span>
-                      <span className="font-bold text-white">{ad.impressions_count.toLocaleString()}</span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Клики:</span>
-                      <span className="font-bold text-indigo-400">{ad.clicks_count.toLocaleString()}</span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">CTR:</span>
-                      <span className="font-bold text-amber-400">
-                        {ad.impressions_count > 0 ? ((ad.clicks_count / ad.impressions_count) * 100).toFixed(1) : 0}%
-                      </span>
-                    </div>
-                  </div>
+            <div className="space-y-3">
+              {ads.length === 0 ? (
+                <div className="p-8 text-center bg-slate-900 border border-slate-800 rounded-3xl text-slate-400 text-xs">
+                  Пока нет созданных рекламных кампаний. Нажмите «+ Новый заказ».
+                </div>
+              ) : (
+                ads.map((ad) => {
+                  const views = Number(ad.views_count ?? ad.impressions_count ?? 0);
+                  const clicks = Number(ad.clicks_count ?? 0);
+                  const ctr = views > 0 ? ((clicks / views) * 100).toFixed(2) : "0.00";
+                  const budgetUzs = Number(ad.budget_uzs || 0);
+                  const spentUzs = Number(ad.spent_uzs || 0);
+                  const remainingUzs = Math.max(0, budgetUzs - spentUzs);
+                  const progress = Number(ad.progress_percent || 0);
+                  const status = ad.status || (ad.is_active ? "active" : "paused");
+                  const isActive = status === "active";
+                  const isCompleted = status === "completed";
+                  const cityLabel = !ad.target_city || ad.target_city === "all" ? "🌍 Все города" : `📍 ${ad.target_city}`;
+                  const pacingLabel =
+                    ad.pacing_mode === "turbo"
+                      ? "🚀 Турбо"
+                      : ad.max_views_per_hour > 0
+                        ? `🌊 ${ad.max_views_per_hour}/ч`
+                        : "🌊 Плавно";
 
-                  <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-800">
-                    <span>Спонсор: <b className="text-white">@{ad.advertiser_name}</b> (Бюджет: ${ad.budget_usd})</span>
-                    <a href={ad.target_url} target="_blank" rel="noreferrer" className="text-sky-400 hover:underline">
-                      Ссылка ↗
-                    </a>
-                  </div>
-
-                  <div className="flex space-x-2 pt-1">
-                    <button
-                      onClick={() => handleToggleAd(ad.id)}
-                      className={`flex-1 py-1.5 rounded-xl text-xs font-bold border transition ${
-                        ad.is_active
-                          ? "bg-slate-800 text-amber-300 border-amber-500/30 hover:bg-slate-700"
-                          : "bg-emerald-600/30 text-emerald-300 border-emerald-500/50 hover:bg-emerald-600/40"
+                  return (
+                    <div
+                      key={ad.id}
+                      className={`bg-slate-900 border rounded-2xl p-4 space-y-3 ${
+                        isActive ? "border-indigo-500/40" : isCompleted ? "border-emerald-500/40" : "border-slate-800"
                       }`}
                     >
-                      {ad.is_active ? "⏸️ Приостановить" : "▶️ Запустить"}
-                    </button>
-                    <button
-                      onClick={() => handleDeleteAd(ad.id)}
-                      className="py-1.5 px-3 rounded-xl text-xs font-bold bg-rose-950/40 text-rose-300 border border-rose-500/30 hover:bg-rose-900/40 transition"
-                    >
-                      🗑️ Удалить
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
+                      {/* Top Header */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center space-x-2">
+                            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                              isActive ? "bg-emerald-400 animate-pulse" : isCompleted ? "bg-sky-400" : "bg-slate-500"
+                            }`} />
+                            <span className="text-xs font-black text-white truncate">{ad.title}</span>
+                          </div>
+                          <div className="flex flex-wrap gap-1 mt-1.5">
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-semibold">
+                              {cityLabel}
+                            </span>
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-950 text-indigo-300 border border-indigo-500/30 font-semibold">
+                              {pacingLabel}
+                            </span>
+                            {Number(ad.priority || 0) > 0 && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">
+                                🎯 Топ ({ad.priority})
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
+                          isActive
+                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                            : isCompleted
+                              ? "bg-sky-500/20 text-sky-300 border border-sky-500/40"
+                              : "bg-slate-800 text-slate-400"
+                        }`}>
+                          {isActive ? "🟢 Активна" : isCompleted ? "✅ Завершена" : "⏸️ Пауза"}
+                        </span>
+                      </div>
+
+                      {ad.description && (
+                        <p className="text-xs text-slate-300 leading-relaxed">{ad.description}</p>
+                      )}
+
+                      {/* Budget / Progress Bar */}
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-[10px] text-slate-400">
+                          <span>Расход: <b className="text-white">{Math.round(spentUzs).toLocaleString()}</b> / {Math.round(budgetUzs).toLocaleString()} сум</span>
+                          <span className="font-bold text-indigo-300">{progress}%</span>
+                        </div>
+                        <div className="w-full h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                          <div
+                            className={`h-full transition-all ${
+                              isCompleted ? "bg-sky-400" : progress >= 85 ? "bg-amber-400" : "bg-gradient-to-r from-indigo-500 to-emerald-400"
+                            }`}
+                            style={{ width: `${Math.min(100, progress)}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Live Metrics */}
+                      <div className="grid grid-cols-4 gap-1.5 bg-slate-950 p-2 rounded-xl text-center text-[11px]">
+                        <div>
+                          <span className="text-[9px] text-slate-400 block">Показы</span>
+                          <span className="font-black text-white">{views.toLocaleString()}</span>
+                          {Number(ad.target_views || 0) > 0 && (
+                            <span className="text-[8px] text-slate-500 block">/ {Number(ad.target_views).toLocaleString()}</span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="text-[9px] text-slate-400 block">Клики</span>
+                          <span className="font-black text-sky-400">{clicks.toLocaleString()}</span>
+                          {Number(ad.target_clicks || 0) > 0 && (
+                            <span className="text-[8px] text-slate-500 block">/ {Number(ad.target_clicks).toLocaleString()}</span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="text-[9px] text-slate-400 block">CTR</span>
+                          <span className="font-black text-amber-400">{ctr}%</span>
+                        </div>
+                        <div>
+                          <span className="text-[9px] text-slate-400 block">Остаток</span>
+                          <span className="font-black text-emerald-400">{Math.round(remainingUzs / 1000)}k</span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400 pt-1 border-t border-slate-800">
+                        <span>
+                          Партнёр: <b className="text-white">{ad.advertiser_name}</b>
+                          {Number(ad.cpc_uzs || 0) > 0 && ` • CPC: ${Number(ad.cpc_uzs).toLocaleString()} сум`}
+                        </span>
+                        <a href={ad.target_url} target="_blank" rel="noreferrer" className="text-sky-400 hover:underline font-bold">
+                          Открыть ссылку ↗
+                        </a>
+                      </div>
+
+                      {/* Director Live Controls */}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-1">
+                        <button
+                          onClick={() => handleToggleAd(ad.id)}
+                          className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition ${
+                            isActive
+                              ? "bg-slate-800 text-amber-300 border-amber-500/30 hover:bg-slate-700"
+                              : "bg-emerald-600/30 text-emerald-300 border-emerald-500/50 hover:bg-emerald-600/40"
+                          }`}
+                        >
+                          {isActive ? "⏸️ Пауза" : "▶️ Продолжить"}
+                        </button>
+                        <button
+                          onClick={() => handleBoostAdPriority(ad.id)}
+                          className="py-2 px-2 rounded-xl text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition"
+                        >
+                          🎯 В топ
+                        </button>
+                        <button
+                          onClick={() => setEditingAd({ ...ad })}
+                          className="py-2 px-2 rounded-xl text-[11px] font-bold bg-indigo-950/60 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-900/50 transition"
+                        >
+                          ⚡ Ставка / Лимит
+                        </button>
+                        <button
+                          onClick={() => handleBroadcastAd(ad)}
+                          disabled={broadcastingAdId === ad.id}
+                          className="py-2 px-2 rounded-xl text-[11px] font-bold bg-teal-950/60 text-teal-300 border border-teal-500/40 hover:bg-teal-900/50 transition disabled:opacity-50"
+                        >
+                          {broadcastingAdId === ad.id ? "⏳ Отправка..." : "📣 Пуш в бот"}
+                        </button>
+                        <button
+                          onClick={() => handleOpenAdReport(ad.id)}
+                          className="py-2 px-2 rounded-xl text-[11px] font-bold bg-sky-950/60 text-sky-300 border border-sky-500/40 hover:bg-sky-900/50 transition"
+                        >
+                          📊 Отчёт клиенту
+                        </button>
+                        <button
+                          onClick={() => handleDeleteAd(ad.id)}
+                          className="py-2 px-2 rounded-xl text-[11px] font-bold bg-rose-950/40 text-rose-300 border border-rose-500/30 hover:bg-rose-900/40 transition"
+                        >
+                          🗑️ Удалить
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Policies & Management Authority Tab */}
       {activeSubTab === "policies" && (
@@ -2442,12 +2673,12 @@ export function AdminView({ user, t }) {
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
           <form
             onSubmit={handleCreateAd}
-            className="bg-slate-900 border border-slate-800 rounded-3xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto space-y-3.5 shadow-2xl"
+            className="bg-slate-900 border border-slate-800 rounded-3xl p-5 w-full max-w-md max-h-[92vh] overflow-y-auto space-y-3 shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
               <h3 className="text-sm font-black text-white flex items-center space-x-2">
                 <span>📢</span>
-                <span>Новая рекламная кампания</span>
+                <span>Новый заказ бизнеса (реклама)</span>
               </h3>
               <button
                 type="button"
@@ -2459,65 +2690,89 @@ export function AdminView({ user, t }) {
             </div>
 
             <div>
-              <label className="text-[11px] font-bold text-slate-300 block mb-1">Заголовок:</label>
+              <label className="text-[11px] font-bold text-slate-300 block mb-1">Заголовок кампании:</label>
               <input
                 type="text"
                 required
                 value={adTitle}
                 onChange={(e) => setAdTitle(e.target.value)}
-                placeholder="Например: Скидка 20% в автосалоне Tashkent Motors"
+                placeholder="Скидка 20% в автосалоне Tashkent Motors"
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
               />
             </div>
 
             <div>
-              <label className="text-[11px] font-bold text-slate-300 block mb-1">Текст описания:</label>
+              <label className="text-[11px] font-bold text-slate-300 block mb-1">Текст объявления:</label>
               <textarea
                 rows="2"
                 required
                 value={adDescription}
                 onChange={(e) => setAdDescription(e.target.value)}
-                placeholder="Премиальные автомобили с официальной гарантией..."
+                placeholder="Короткий оффер для пользователей Venstogram..."
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
               />
             </div>
 
             <div>
-              <label className="text-[11px] font-bold text-slate-300 block mb-1">Ссылка на баннер / картинку (URL):</label>
-              <input
-                type="url"
-                value={adImageUrl}
-                onChange={(e) => setAdImageUrl(e.target.value)}
-                placeholder="https://images.unsplash.com/photo-..."
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
-              />
-            </div>
-
-            <div>
-              <label className="text-[11px] font-bold text-slate-300 block mb-1">Целевая ссылка (канал, сайт, бот):</label>
+              <label className="text-[11px] font-bold text-slate-300 block mb-1">Целевая ссылка (сайт, Telegram, Instagram):</label>
               <input
                 type="url"
                 required
                 value={adTargetUrl}
                 onChange={(e) => setAdTargetUrl(e.target.value)}
-                placeholder="https://t.me/tashkent_motors"
+                placeholder="https://instagram.com/... или https://t.me/..."
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-slate-300 block mb-1">Баннер / картинка (URL):</label>
+              <input
+                type="url"
+                value={adImageUrl}
+                onChange={(e) => setAdImageUrl(e.target.value)}
+                placeholder="https://..."
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-[11px] font-bold text-slate-300 block mb-1">Имя рекламодателя:</label>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Рекламодатель:</label>
                 <input
                   type="text"
                   value={adAdvertiser}
                   onChange={(e) => setAdAdvertiser(e.target.value)}
-                  placeholder="Tashkent Motors"
+                  placeholder="Asaka Motors"
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
                 />
               </div>
               <div>
-                <label className="text-[11px] font-bold text-slate-300 block mb-1">Текст кнопки (CTA):</label>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Контакт клиента:</label>
+                <input
+                  type="text"
+                  value={adClientPhone}
+                  onChange={(e) => setAdClientPhone(e.target.value)}
+                  placeholder="+998 90 ... / @user"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Бюджет (сум):</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={adBudget}
+                  onChange={(e) => setAdBudget(e.target.value)}
+                  placeholder="1000000"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Текст кнопки:</label>
                 <input
                   type="text"
                   value={adCtaText}
@@ -2528,16 +2783,148 @@ export function AdminView({ user, t }) {
               </div>
             </div>
 
-            <div>
-              <label className="text-[11px] font-bold text-slate-300 block mb-1">Бюджет кампании ($):</label>
-              <input
-                type="number"
-                value={adBudget}
-                onChange={(e) => setAdBudget(e.target.value)}
-                placeholder="100"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
-              />
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Цена клика CPC (сум):</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={adCpc}
+                  onChange={(e) => setAdCpc(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">CPM / 1000 показов:</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={adCpm}
+                  onChange={(e) => setAdCpm(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
+                />
+              </div>
             </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Лимит показов:</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={adTargetViews}
+                  onChange={(e) => setAdTargetViews(e.target.value)}
+                  placeholder="0 = без лимита"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Лимит кликов:</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={adTargetClicks}
+                  onChange={(e) => setAdTargetClicks(e.target.value)}
+                  placeholder="0 = без лимита"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Город (геотаргетинг):</label>
+                <select
+                  value={adTargetCity}
+                  onChange={(e) => setAdTargetCity(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white outline-none focus:border-indigo-500"
+                >
+                  <option value="all">🌍 Все города</option>
+                  <option value="Ташкент">Ташкент</option>
+                  <option value="Андижан">Андижан</option>
+                  <option value="Асака">Асака</option>
+                  <option value="Фергана">Фергана</option>
+                  <option value="Наманган">Наманган</option>
+                  <option value="Самарканд">Самарканд</option>
+                  <option value="Бухара">Бухара</option>
+                  <option value="Навои">Навои</option>
+                  <option value="Хорезм">Хорезм</option>
+                  <option value="Нукус">Нукус</option>
+                  <option value="Карши">Карши</option>
+                  <option value="Термез">Термез</option>
+                  <option value="Джизак">Джизак</option>
+                  <option value="Гулистан">Гулистан</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Приоритет показа:</label>
+                <select
+                  value={adPriority}
+                  onChange={(e) => setAdPriority(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white outline-none focus:border-indigo-500"
+                >
+                  <option value="0">Обычный (0)</option>
+                  <option value="10">Высокий (10)</option>
+                  <option value="50">Максимальный (50)</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Pacing mode ("Кран показа") */}
+            <div className="bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2">
+              <label className="text-[11px] font-bold text-slate-300 block">Режим показа в ленте:</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAdPacingMode("smooth")}
+                  className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition ${
+                    adPacingMode === "smooth"
+                      ? "bg-indigo-600/30 text-indigo-200 border-indigo-400"
+                      : "bg-slate-900 text-slate-400 border-slate-800"
+                  }`}
+                >
+                  🌊 Плавный рост
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdPacingMode("turbo")}
+                  className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition ${
+                    adPacingMode === "turbo"
+                      ? "bg-amber-600/30 text-amber-200 border-amber-400"
+                      : "bg-slate-900 text-slate-400 border-slate-800"
+                  }`}
+                >
+                  🚀 Турбо (без лимита/ч)
+                </button>
+              </div>
+              {adPacingMode === "smooth" && (
+                <div>
+                  <div className="flex justify-between text-[10px] text-slate-400 mb-1">
+                    <span>Показов в час:</span>
+                    <b className="text-indigo-300">{adMaxViewsPerHour} / ч</b>
+                  </div>
+                  <input
+                    type="range"
+                    min="20"
+                    max="2000"
+                    step="20"
+                    value={adMaxViewsPerHour}
+                    onChange={(e) => setAdMaxViewsPerHour(e.target.value)}
+                    className="w-full accent-indigo-500"
+                  />
+                </div>
+              )}
+            </div>
+
+            <label className="flex items-center space-x-2 text-[11px] text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={adAutoStop}
+                onChange={(e) => setAdAutoStop(e.target.checked)}
+                className="rounded accent-emerald-500"
+              />
+              <span>Авто-остановка при 100% бюджета или лимита</span>
+            </label>
 
             <div className="pt-2 flex space-x-2">
               <button
@@ -2552,10 +2939,172 @@ export function AdminView({ user, t }) {
                 disabled={savingAd}
                 className="flex-1 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-black text-xs py-2.5 rounded-xl shadow-lg shadow-indigo-600/30 transition"
               >
-                {savingAd ? "Создание..." : "Запустить рекламу 🚀"}
+                {savingAd ? "Запуск..." : "Запустить кампанию 🚀"}
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Edit / Boost Ad Campaign Modal */}
+      {editingAd && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
+          <form
+            onSubmit={handleSaveAdEdit}
+            className="bg-slate-900 border border-indigo-500/40 rounded-3xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto space-y-3 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+              <h3 className="text-sm font-black text-white">⚡ Ставка и лимиты: {editingAd.title}</h3>
+              <button type="button" onClick={() => setEditingAd(null)} className="text-slate-400 hover:text-white">✕</button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Бюджет (сум):</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={editingAd.budget_uzs}
+                  onChange={(e) => setEditingAd({ ...editingAd, budget_uzs: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Приоритет:</label>
+                <input
+                  type="number"
+                  value={editingAd.priority}
+                  onChange={(e) => setEditingAd({ ...editingAd, priority: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">CPC (сум за клик):</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={editingAd.cpc_uzs}
+                  onChange={(e) => setEditingAd({ ...editingAd, cpc_uzs: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">CPM / 1000 показов:</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={editingAd.cpm_uzs}
+                  onChange={(e) => setEditingAd({ ...editingAd, cpm_uzs: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Лимит показов:</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={editingAd.target_views}
+                  onChange={(e) => setEditingAd({ ...editingAd, target_views: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Лимит кликов:</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={editingAd.target_clicks}
+                  onChange={(e) => setEditingAd({ ...editingAd, target_clicks: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Режим показа:</label>
+                <select
+                  value={editingAd.pacing_mode || "smooth"}
+                  onChange={(e) => setEditingAd({ ...editingAd, pacing_mode: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white"
+                >
+                  <option value="smooth">🌊 Плавный</option>
+                  <option value="turbo">🚀 Турбо</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Показов в час:</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={editingAd.max_views_per_hour}
+                  onChange={(e) => setEditingAd({ ...editingAd, max_views_per_hour: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex space-x-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingAd(null)}
+                className="flex-1 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300"
+              >
+                Отмена
+              </button>
+              <button
+                type="submit"
+                disabled={savingAd}
+                className="flex-1 py-2 rounded-xl text-xs font-black bg-indigo-600 hover:bg-indigo-500 text-white"
+              >
+                {savingAd ? "Сохранение..." : "Сохранить"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Client Auto-Report Modal */}
+      {adReportModal && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-slate-900 border border-sky-500/40 rounded-3xl p-5 w-full max-w-md space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+              <h3 className="text-sm font-black text-white">📊 Авто-отчёт для клиента</h3>
+              <button type="button" onClick={() => setAdReportModal(null)} className="text-slate-400 hover:text-white">✕</button>
+            </div>
+            <pre className="bg-slate-950 border border-slate-800 rounded-2xl p-3 text-[11px] text-slate-200 whitespace-pre-wrap font-mono max-h-[55vh] overflow-y-auto leading-relaxed">
+              {adReportModal.report_text}
+            </pre>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    navigator.clipboard.writeText(adReportModal.report_text);
+                    alert("✅ Текст отчёта скопирован!");
+                  } catch (e) {
+                    alert("Выделите текст и скопируйте вручную.");
+                  }
+                }}
+                className="py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700"
+              >
+                📋 Скопировать
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSendAdReportToBot(adReportModal.ad.id)}
+                className="py-2.5 rounded-xl text-xs font-black bg-sky-600 hover:bg-sky-500 text-white"
+              >
+                📤 В Telegram
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

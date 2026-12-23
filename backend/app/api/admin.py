@@ -967,8 +967,110 @@ async def get_reserved_usernames(
 
 
 # ============================================================================
-# Sponsored Commercial Ads Management ("Крутые рекламы")
+# Sponsored Commercial Ads Management ("Пульт управления рекламными кампаниями")
 # ============================================================================
+
+UZS_PER_USD = 12800.0
+
+
+def _serialize_sponsored_ad(a) -> dict:
+    budget_uzs = float(a.budget_uzs or 0.0)
+    spent_uzs = float(a.spent_uzs or 0.0)
+    views = int(a.views_count or 0)
+    clicks = int(a.clicks_count or 0)
+    target_views = int(a.target_views or 0)
+    target_clicks = int(a.target_clicks or 0)
+    ctr = round((clicks / views) * 100.0, 2) if views > 0 else 0.0
+    ecpc = round(spent_uzs / clicks, 1) if clicks > 0 else float(a.cpc_uzs or 0.0)
+
+    # Progress percent based on strongest configured limit
+    progress_candidates = []
+    if budget_uzs > 0:
+        progress_candidates.append((spent_uzs / budget_uzs) * 100.0)
+    if target_views > 0:
+        progress_candidates.append((views / target_views) * 100.0)
+    if target_clicks > 0:
+        progress_candidates.append((clicks / target_clicks) * 100.0)
+    progress_percent = round(min(100.0, max(progress_candidates)), 1) if progress_candidates else 0.0
+
+    remaining_uzs = round(max(0.0, budget_uzs - spent_uzs), 0)
+    return {
+        "id": a.id,
+        "title": a.title,
+        "description": a.description or "",
+        "media_url": a.media_url,
+        "image_url": a.media_url,
+        "cta_text": a.cta_text or "Подробнее ↗",
+        "target_url": a.target_url,
+        "placement": a.placement or "feed",
+        "status": a.status or "active",
+        "is_active": a.status == "active",
+        "advertiser_name": a.advertiser_name or "Venstogram Partner",
+        "client_phone": a.client_phone or "",
+        "budget_uzs": budget_uzs,
+        "budget_usd": round(budget_uzs / UZS_PER_USD, 2) if budget_uzs > 0 else 0.0,
+        "spent_uzs": round(spent_uzs, 0),
+        "remaining_uzs": remaining_uzs,
+        "cpc_uzs": float(a.cpc_uzs or 0.0),
+        "cpm_uzs": float(a.cpm_uzs or 0.0),
+        "target_city": a.target_city or "all",
+        "pacing_mode": a.pacing_mode or "smooth",
+        "max_views_per_hour": int(a.max_views_per_hour or 0),
+        "current_hour_views": int(a.current_hour_views or 0),
+        "target_views": target_views,
+        "target_clicks": target_clicks,
+        "priority": int(a.priority or 0),
+        "auto_stop_on_budget": bool(a.auto_stop_on_budget if a.auto_stop_on_budget is not None else True),
+        "views_count": views,
+        "impressions_count": views,
+        "clicks_count": clicks,
+        "ctr": ctr,
+        "ecpc_uzs": ecpc,
+        "progress_percent": progress_percent,
+        "created_at": a.created_at.isoformat() if a.created_at else None,
+        "updated_at": a.updated_at.isoformat() if a.updated_at else None,
+        "completed_at": a.completed_at.isoformat() if a.completed_at else None,
+    }
+
+
+def _build_ad_report_text(a) -> str:
+    data = _serialize_sponsored_ad(a)
+    city_label = "Все города" if data["target_city"] == "all" else data["target_city"]
+    status_map = {
+        "active": "🟢 Активна",
+        "paused": "⏸️ На паузе",
+        "completed": "✅ Завершена (100%)"
+    }
+    pacing_label = "🚀 Турбо" if data["pacing_mode"] == "turbo" else (
+        f"🌊 Плавный ({data['max_views_per_hour']}/ч)" if data["max_views_per_hour"] > 0 else "🌊 Плавный"
+    )
+    lines = [
+        f"📊 ОТЧЁТ ПО РЕКЛАМНОЙ КАМПАНИИ — VENSTOGRAM",
+        f"━━━━━━━━━━━━━━━━━━━━",
+        f"🏷 Кампания: {data['title']}",
+        f"🤝 Рекламодатель: {data['advertiser_name']}",
+        f"📍 Город: {city_label}",
+        f"📌 Статус: {status_map.get(data['status'], data['status'])}",
+        f"⚙️ Режим показа: {pacing_label}",
+        f"🔗 Ссылка: {data['target_url']}",
+        f"",
+        f"📈 Результаты:",
+        f"• Показы: {data['views_count']:,}" + (f" / {data['target_views']:,}" if data['target_views'] > 0 else ""),
+        f"• Клики (переходы): {data['clicks_count']:,}" + (f" / {data['target_clicks']:,}" if data['target_clicks'] > 0 else ""),
+        f"• CTR: {data['ctr']}%",
+        f"• Цена клика (eCPC): {data['ecpc_uzs']:,.0f} сум",
+        f"",
+        f"💰 Бюджет:",
+        f"• Запланировано: {data['budget_uzs']:,.0f} сум (≈ ${data['budget_usd']:,.2f})",
+        f"• Израсходовано: {data['spent_uzs']:,.0f} сум ({data['progress_percent']}%)",
+        f"• Остаток: {data['remaining_uzs']:,.0f} сум",
+    ]
+    if data["completed_at"]:
+        lines.append(f"• Завершена: {data['completed_at'][:16].replace('T', ' ')} UTC")
+    lines.append(f"━━━━━━━━━━━━━━━━━━━━")
+    lines.append(f"Сформировано: {datetime.now(timezone.utc).strftime('%d.%m.%Y %H:%M')} UTC")
+    return "\n".join(lines)
+
 
 @router.get("/ads")
 async def get_all_sponsored_ads(
@@ -976,26 +1078,11 @@ async def get_all_sponsored_ads(
     db: AsyncSession = Depends(get_db)
 ):
     from app.models.entities import SponsoredAd
-    res = await db.execute(select(SponsoredAd).order_by(desc(SponsoredAd.created_at)))
+    res = await db.execute(
+        select(SponsoredAd).order_by(desc(SponsoredAd.priority), desc(SponsoredAd.created_at))
+    )
     ads = res.scalars().all()
-    return [
-        {
-            "id": a.id,
-            "title": a.title,
-            "description": a.description,
-            "media_url": a.media_url,
-            "cta_text": a.cta_text,
-            "target_url": a.target_url,
-            "placement": a.placement,
-            "status": a.status,
-            "advertiser_name": a.advertiser_name,
-            "budget_uzs": a.budget_uzs,
-            "views_count": a.views_count,
-            "clicks_count": a.clicks_count,
-            "created_at": a.created_at.isoformat() if a.created_at else None
-        }
-        for a in ads
-    ]
+    return [_serialize_sponsored_ad(a) for a in ads]
 
 
 @router.post("/ads")
@@ -1005,31 +1092,126 @@ async def create_sponsored_ad(
     db: AsyncSession = Depends(get_db)
 ):
     from app.models.entities import SponsoredAd
-    title = req.get("title")
-    media_url = req.get("media_url") or req.get("image_url") or "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=600"
-    target_url = req.get("target_url")
+    title = (req.get("title") or "").strip()
+    media_url = (req.get("media_url") or req.get("image_url") or "").strip() or "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=600"
+    target_url = (req.get("target_url") or "").strip()
     if not title or not target_url:
         raise HTTPException(status_code=400, detail="Заголовок и целевая ссылка обязательны")
 
-    budget_uzs = float(req.get("budget_uzs", 0.0))
-    if not budget_uzs and req.get("budget_usd"):
-        budget_uzs = float(req.get("budget_usd")) * 13000
+    budget_uzs = float(req.get("budget_uzs") or 0.0)
+    if budget_uzs <= 0 and req.get("budget_usd"):
+        budget_uzs = float(req.get("budget_usd")) * UZS_PER_USD
+
+    pacing_mode = req.get("pacing_mode", "smooth")
+    if pacing_mode not in ("smooth", "turbo"):
+        pacing_mode = "smooth"
 
     ad = SponsoredAd(
         title=title,
-        description=req.get("description", ""),
+        description=(req.get("description") or "").strip(),
         media_url=media_url,
-        cta_text=req.get("cta_text", "Подробнее ↗"),
+        cta_text=(req.get("cta_text") or "Подробнее ↗").strip(),
         target_url=target_url,
-        placement=req.get("placement", "feed"),
+        placement=req.get("placement") or "feed",
         status="active",
-        advertiser_name=req.get("advertiser_name", "Venstogram Partner"),
-        budget_uzs=budget_uzs
+        advertiser_name=(req.get("advertiser_name") or "Venstogram Partner").strip(),
+        client_phone=(req.get("client_phone") or "").strip(),
+        budget_uzs=max(0.0, budget_uzs),
+        spent_uzs=0.0,
+        cpc_uzs=max(0.0, float(req.get("cpc_uzs") or 0.0)),
+        cpm_uzs=max(0.0, float(req.get("cpm_uzs") or 0.0)),
+        target_city=(req.get("target_city") or "all").strip() or "all",
+        pacing_mode=pacing_mode,
+        max_views_per_hour=max(0, int(req.get("max_views_per_hour") or 0)),
+        target_views=max(0, int(req.get("target_views") or 0)),
+        target_clicks=max(0, int(req.get("target_clicks") or 0)),
+        priority=int(req.get("priority") or 0),
+        auto_stop_on_budget=bool(req.get("auto_stop_on_budget", True)),
+        updated_at=datetime.now(timezone.utc),
     )
     db.add(ad)
     await db.commit()
     await db.refresh(ad)
-    return {"status": "ok", "ad_id": ad.id, "message": f"Рекламная кампания «{ad.title}» успешно запущена!"}
+    return {
+        "status": "ok",
+        "ad_id": ad.id,
+        "ad": _serialize_sponsored_ad(ad),
+        "message": f"Рекламная кампания «{ad.title}» успешно запущена!"
+    }
+
+
+@router.patch("/ads/{ad_id}")
+async def update_sponsored_ad(
+    ad_id: int,
+    req: dict,
+    admin_user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db)
+):
+    from app.models.entities import SponsoredAd
+    res = await db.execute(select(SponsoredAd).where(SponsoredAd.id == ad_id))
+    ad = res.scalars().first()
+    if not ad:
+        raise HTTPException(status_code=404, detail="Реклама не найдена")
+
+    if "budget_uzs" in req and req["budget_uzs"] is not None:
+        ad.budget_uzs = max(0.0, float(req["budget_uzs"]))
+    if "cpc_uzs" in req and req["cpc_uzs"] is not None:
+        ad.cpc_uzs = max(0.0, float(req["cpc_uzs"]))
+    if "cpm_uzs" in req and req["cpm_uzs"] is not None:
+        ad.cpm_uzs = max(0.0, float(req["cpm_uzs"]))
+    if "target_city" in req and req["target_city"]:
+        ad.target_city = str(req["target_city"]).strip() or "all"
+    if "pacing_mode" in req and req["pacing_mode"] in ("smooth", "turbo"):
+        ad.pacing_mode = req["pacing_mode"]
+    if "max_views_per_hour" in req and req["max_views_per_hour"] is not None:
+        ad.max_views_per_hour = max(0, int(req["max_views_per_hour"]))
+    if "target_views" in req and req["target_views"] is not None:
+        ad.target_views = max(0, int(req["target_views"]))
+    if "target_clicks" in req and req["target_clicks"] is not None:
+        ad.target_clicks = max(0, int(req["target_clicks"]))
+    if "priority" in req and req["priority"] is not None:
+        ad.priority = int(req["priority"])
+    if "auto_stop_on_budget" in req:
+        ad.auto_stop_on_budget = bool(req["auto_stop_on_budget"])
+    if "status" in req and req["status"] in ("active", "paused", "completed"):
+        ad.status = req["status"]
+        if req["status"] == "active":
+            ad.completed_at = None
+        elif req["status"] == "completed" and not ad.completed_at:
+            ad.completed_at = datetime.now(timezone.utc)
+    if "client_phone" in req:
+        ad.client_phone = str(req["client_phone"] or "").strip()
+
+    ad.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(ad)
+    return {"status": "ok", "ad": _serialize_sponsored_ad(ad), "message": "Настройки кампании обновлены!"}
+
+
+@router.post("/ads/{ad_id}/priority")
+async def boost_sponsored_ad_priority(
+    ad_id: int,
+    admin_user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db)
+):
+    from app.models.entities import SponsoredAd
+    res = await db.execute(select(SponsoredAd).where(SponsoredAd.id == ad_id))
+    ad = res.scalars().first()
+    if not ad:
+        raise HTTPException(status_code=404, detail="Реклама не найдена")
+
+    max_p_res = await db.execute(select(func.max(SponsoredAd.priority)))
+    max_p = int(max_p_res.scalar() or 0)
+    ad.priority = max_p + 10
+    ad.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(ad)
+    return {
+        "status": "ok",
+        "priority": ad.priority,
+        "ad": _serialize_sponsored_ad(ad),
+        "message": f"🎯 «{ad.title}» поднята на 1-е место в показе (приоритет {ad.priority})!"
+    }
 
 
 @router.post("/ads/{ad_id}/toggle")
@@ -1044,9 +1226,113 @@ async def toggle_sponsored_ad(
     if not ad:
         raise HTTPException(status_code=404, detail="Реклама не найдена")
 
-    ad.status = "paused" if ad.status == "active" else "active"
+    if ad.status == "active":
+        ad.status = "paused"
+    else:
+        ad.status = "active"
+        ad.completed_at = None
+    ad.updated_at = datetime.now(timezone.utc)
     await db.commit()
-    return {"status": "ok", "ad_status": ad.status, "message": f"Статус рекламы изменен на: {ad.status}"}
+    await db.refresh(ad)
+    label = "активирована" if ad.status == "active" else "поставлена на паузу"
+    return {
+        "status": "ok",
+        "ad_status": ad.status,
+        "ad": _serialize_sponsored_ad(ad),
+        "message": f"Кампания «{ad.title}» {label}!"
+    }
+
+
+@router.get("/ads/{ad_id}/report")
+async def get_sponsored_ad_report(
+    ad_id: int,
+    send_to_telegram: bool = False,
+    admin_user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db)
+):
+    from app.models.entities import SponsoredAd
+    res = await db.execute(select(SponsoredAd).where(SponsoredAd.id == ad_id))
+    ad = res.scalars().first()
+    if not ad:
+        raise HTTPException(status_code=404, detail="Реклама не найдена")
+
+    report_text = _build_ad_report_text(ad)
+    sent_tg = False
+    if send_to_telegram and admin_user.telegram_id:
+        try:
+            from app.bot.bot import bot
+            if bot:
+                await bot.send_message(
+                    chat_id=admin_user.telegram_id,
+                    text=report_text,
+                    disable_web_page_preview=True
+                )
+                sent_tg = True
+        except Exception as e:
+            print(f"[Ad report send error] {e}")
+
+    return {
+        "status": "ok",
+        "ad": _serialize_sponsored_ad(ad),
+        "report_text": report_text,
+        "sent_to_telegram": sent_tg
+    }
+
+
+@router.post("/ads/{ad_id}/broadcast")
+async def broadcast_sponsored_ad(
+    ad_id: int,
+    admin_user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Sends a native Venstogram sponsored promo announcement to active bot users."""
+    import asyncio
+    from app.models.entities import SponsoredAd
+    res = await db.execute(select(SponsoredAd).where(SponsoredAd.id == ad_id))
+    ad = res.scalars().first()
+    if not ad:
+        raise HTTPException(status_code=404, detail="Реклама не найдена")
+
+    users_res = await db.execute(
+        select(User.telegram_id).where(
+            User.is_banned == False,
+            User.telegram_id.is_not(None)
+        )
+    )
+    chat_ids = [row[0] for row in users_res.all() if row[0]]
+    city_label = f" ({ad.target_city})" if ad.target_city and ad.target_city != "all" else ""
+    text = (
+        f"🔥 <b>Новое предложение на Venstogram{city_label}!</b>\n\n"
+        f"<b>{ad.title}</b>\n"
+        f"{ad.description or ''}\n\n"
+        f"🤝 Партнёр: <b>{ad.advertiser_name}</b>\n"
+        f"🔗 {ad.target_url}"
+    )
+
+    sent, failed = 0, 0
+    try:
+        from app.bot.bot import bot
+        if not bot:
+            raise HTTPException(status_code=503, detail="Telegram-бот сейчас не подключён")
+        for cid in chat_ids:
+            try:
+                await bot.send_message(chat_id=cid, text=text, parse_mode="HTML", disable_web_page_preview=False)
+                sent += 1
+            except Exception:
+                failed += 1
+            await asyncio.sleep(0.05)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Ошибка рассылки: {e}")
+
+    return {
+        "status": "ok",
+        "sent": sent,
+        "failed": failed,
+        "total": len(chat_ids),
+        "message": f"📣 Уведомление отправлено: {sent} из {len(chat_ids)} пользователей (ошибок: {failed})"
+    }
 
 
 @router.delete("/ads/{ad_id}")
