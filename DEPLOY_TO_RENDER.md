@@ -30,10 +30,10 @@ git push -u origin main
    * **Instance Type**: `Free`
 
 5. Разверните раздел **Environment Variables** (переменные окружения) и добавьте:
-   * `BOT_TOKEN` = `8787674425:AAE5fLW494MNVRZIt4Uppch6WnhGLA0kBSk`
+   * `BOT_TOKEN` = `<ваш_токен_из_BotFather>`
    * `BOT_USERNAME` = `venstogrambot`
-   * `WEBAPP_URL` = `https://venstogram.onrender.com/app/` *(замените `venstogram` на выбранное вами имя)*
-   * `SECRET_KEY` = `venstogram_secret_jwt_key_2026_super_secure_token`
+   * `WEBAPP_URL` = `https://venstogrambot.onrender.com/app/` *(замените `venstogrambot` на выбранное вами имя)*
+   * `SECRET_KEY` = `<случайная_секретная_строка>`
    * `DEBUG` = `False`
    * `PYTHON_VERSION` = `3.11.9`
 

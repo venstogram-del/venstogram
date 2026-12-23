@@ -663,7 +663,7 @@ export function AdminView({ user, t }) {
   }
 
   return (
-    <div className="p-4 space-y-4 pb-24">
+    <div className="p-4 space-y-4 pb-24 max-w-full overflow-x-hidden">
       {/* Admin Header */}
       <div className="bg-gradient-to-r from-amber-600/30 via-pink-600/20 to-purple-600/30 border border-amber-500/40 rounded-3xl p-4 flex items-center justify-between">
         <div>
@@ -737,16 +737,16 @@ export function AdminView({ user, t }) {
         </div>
       )}
 
-      {/* Navigation Sub-Tabs */}
-      <div className="flex bg-slate-900 p-1 rounded-2xl border border-slate-800 text-xs font-bold overflow-x-auto no-scrollbar space-x-1">
+      {/* Navigation Sub-Tabs (Grid so all 12 tabs are visible without hidden scroll) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 bg-slate-900 p-2 rounded-2xl border border-slate-800 text-[11px] font-bold">
         <button
           onClick={() => {
             triggerHaptic("light");
             setActiveSubTab("orders");
             loadOrders();
           }}
-          className={`py-2 px-3 rounded-xl whitespace-nowrap transition-all flex items-center space-x-1 ${
-            activeSubTab === "orders" ? "bg-amber-500 text-slate-950 font-black shadow-md" : "text-slate-400"
+          className={`py-2 px-2 rounded-xl transition-all flex items-center justify-center text-center gap-1 leading-tight ${
+            activeSubTab === "orders" ? "bg-amber-500 text-slate-950 font-black shadow-md" : "text-slate-300 bg-slate-800/60 hover:bg-slate-800"
           }`}
         >
           <span>🧾 Заявки на никнеймы</span>
@@ -763,8 +763,8 @@ export function AdminView({ user, t }) {
             setActiveSubTab("coin_orders");
             loadCoinOrders();
           }}
-          className={`py-2 px-3 rounded-xl whitespace-nowrap transition-all flex items-center space-x-1 ${
-            activeSubTab === "coin_orders" ? "bg-emerald-500 text-slate-950 font-black shadow-md" : "text-slate-400"
+          className={`py-2 px-2 rounded-xl transition-all flex items-center justify-center text-center gap-1 leading-tight ${
+            activeSubTab === "coin_orders" ? "bg-emerald-500 text-slate-950 font-black shadow-md" : "text-slate-300 bg-slate-800/60 hover:bg-slate-800"
           }`}
         >
           <span>💰 Заявки на монеты</span>
@@ -781,8 +781,8 @@ export function AdminView({ user, t }) {
             setActiveSubTab("reserved");
             loadReservedUsernames();
           }}
-          className={`py-2 px-3 rounded-xl whitespace-nowrap transition-all flex items-center space-x-1 ${
-            activeSubTab === "reserved" ? "bg-amber-500 text-slate-950 font-black shadow-md" : "text-slate-400"
+          className={`py-2 px-2 rounded-xl transition-all flex items-center justify-center text-center gap-1 leading-tight ${
+            activeSubTab === "reserved" ? "bg-amber-500 text-slate-950 font-black shadow-md" : "text-slate-300 bg-slate-800/60 hover:bg-slate-800"
           }`}
         >
           <span>👑 Резерв Директора ({reservedUsernames.length || 7})</span>
@@ -794,11 +794,11 @@ export function AdminView({ user, t }) {
             setActiveSubTab("chats_monitor");
             loadMonitoredMessages();
           }}
-          className={`py-2 px-3 rounded-xl whitespace-nowrap transition-all flex items-center space-x-1 ${
-            activeSubTab === "chats_monitor" ? "bg-teal-500 text-slate-950 font-black shadow-md" : "text-slate-400"
+          className={`py-2 px-2 rounded-xl transition-all flex items-center justify-center text-center gap-1 leading-tight ${
+            activeSubTab === "chats_monitor" ? "bg-teal-500 text-slate-950 font-black shadow-md" : "text-slate-300 bg-slate-800/60 hover:bg-slate-800"
           }`}
         >
-          <span>💬 Мониторинг переписок</span>
+          <span>💬 Мониторинг чатов</span>
         </button>
 
         <button
@@ -806,8 +806,8 @@ export function AdminView({ user, t }) {
             triggerHaptic("light");
             setActiveSubTab("users");
           }}
-          className={`py-2 px-3 rounded-xl whitespace-nowrap transition-all ${
-            activeSubTab === "users" ? "bg-sky-500 text-slate-950 font-black shadow-md" : "text-slate-400"
+          className={`py-2 px-2 rounded-xl transition-all flex items-center justify-center text-center leading-tight ${
+            activeSubTab === "users" ? "bg-sky-500 text-slate-950 font-black shadow-md" : "text-slate-300 bg-slate-800/60 hover:bg-slate-800"
           }`}
         >
           👥 Пользователи
@@ -819,8 +819,8 @@ export function AdminView({ user, t }) {
             setActiveSubTab("reviews");
             loadReviews();
           }}
-          className={`py-2 px-3 rounded-xl whitespace-nowrap transition-all flex items-center space-x-1 ${
-            activeSubTab === "reviews" ? "bg-amber-400 text-slate-950 font-black shadow-md" : "text-slate-400"
+          className={`py-2 px-2 rounded-xl transition-all flex items-center justify-center text-center gap-1 leading-tight ${
+            activeSubTab === "reviews" ? "bg-amber-400 text-slate-950 font-black shadow-md" : "text-slate-300 bg-slate-800/60 hover:bg-slate-800"
           }`}
         >
           <span>⭐ Отзывы и Рейтинг</span>
@@ -837,8 +837,8 @@ export function AdminView({ user, t }) {
             setActiveSubTab("ads");
             loadAds();
           }}
-          className={`py-2 px-3 rounded-xl whitespace-nowrap transition-all flex items-center space-x-1 ${
-            activeSubTab === "ads" ? "bg-indigo-600 text-white font-black shadow-md" : "text-slate-400"
+          className={`py-2 px-2 rounded-xl transition-all flex items-center justify-center text-center gap-1 leading-tight ${
+            activeSubTab === "ads" ? "bg-indigo-600 text-white font-black shadow-md" : "text-slate-300 bg-slate-800/60 hover:bg-slate-800"
           }`}
         >
           <span>📢 Реклама</span>
@@ -855,8 +855,8 @@ export function AdminView({ user, t }) {
             setActiveSubTab("policies");
             loadPolicies();
           }}
-          className={`py-2 px-3 rounded-xl whitespace-nowrap transition-all flex items-center space-x-1 ${
-            activeSubTab === "policies" ? "bg-emerald-500 text-slate-950 font-black shadow-md" : "text-slate-400"
+          className={`py-2 px-2 rounded-xl transition-all flex items-center justify-center text-center gap-1 leading-tight ${
+            activeSubTab === "policies" ? "bg-emerald-500 text-slate-950 font-black shadow-md" : "text-slate-300 bg-slate-800/60 hover:bg-slate-800"
           }`}
         >
           <span>📜 Регламент и Условия</span>
@@ -868,8 +868,8 @@ export function AdminView({ user, t }) {
             setActiveSubTab("director");
             loadOverview();
           }}
-          className={`py-2 px-3 rounded-xl whitespace-nowrap transition-all ${
-            activeSubTab === "director" ? "bg-purple-600 text-white shadow-md font-bold" : "text-slate-400"
+          className={`py-2 px-2 rounded-xl transition-all flex items-center justify-center text-center leading-tight ${
+            activeSubTab === "director" ? "bg-purple-600 text-white shadow-md font-bold" : "text-slate-300 bg-slate-800/60 hover:bg-slate-800"
           }`}
         >
           💼 Статистика
@@ -880,8 +880,8 @@ export function AdminView({ user, t }) {
             triggerHaptic("light");
             setActiveSubTab("moderator");
           }}
-          className={`py-2 px-3 rounded-xl whitespace-nowrap transition-all ${
-            activeSubTab === "moderator" ? "bg-rose-600 text-white shadow-md" : "text-slate-400"
+          className={`py-2 px-2 rounded-xl transition-all flex items-center justify-center text-center leading-tight ${
+            activeSubTab === "moderator" ? "bg-rose-600 text-white shadow-md" : "text-slate-300 bg-slate-800/60 hover:bg-slate-800"
           }`}
         >
           ⚖️ Жалобы ({reports.length})
@@ -893,8 +893,8 @@ export function AdminView({ user, t }) {
             setActiveSubTab("it");
             loadOverview();
           }}
-          className={`py-2 px-3 rounded-xl whitespace-nowrap transition-all ${
-            activeSubTab === "it" ? "bg-blue-600 text-white shadow-md font-bold" : "text-slate-400"
+          className={`py-2 px-2 rounded-xl transition-all flex items-center justify-center text-center leading-tight ${
+            activeSubTab === "it" ? "bg-blue-600 text-white shadow-md font-bold" : "text-slate-300 bg-slate-800/60 hover:bg-slate-800"
           }`}
         >
           ⚙️ Сервер
@@ -906,8 +906,8 @@ export function AdminView({ user, t }) {
             setActiveSubTab("security");
             loadAuditLogs();
           }}
-          className={`py-2 px-3 rounded-xl whitespace-nowrap transition-all flex items-center space-x-1 ${
-            activeSubTab === "security" ? "bg-rose-600 text-white font-black shadow-md" : "text-slate-400"
+          className={`py-2 px-2 rounded-xl transition-all flex items-center justify-center text-center gap-1 leading-tight ${
+            activeSubTab === "security" ? "bg-rose-600 text-white font-black shadow-md" : "text-slate-300 bg-slate-800/60 hover:bg-slate-800"
           }`}
         >
           <span>🛡️ Безопасность</span>
